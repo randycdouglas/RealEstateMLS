@@ -1,0 +1,15 @@
+bin/
+obj/
+.vs/
+.idea/
+*.user
+*.suo
+*.log
+TestResults/
+publish/
+App_Data/
+.local/
+appsettings.Local.json
+appsettings.*.Local.json
+*.pubxml.user
+.env

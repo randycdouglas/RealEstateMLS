@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <UserSecretsId>listingsearch-web-3b9e6f1c-8d24-4a7b-b5c0-61e2f4a97d38</UserSecretsId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Secrets file lives only on the server; never ship a local copy. -->
+    <Content Update="appsettings.Local.json" CopyToPublishDirectory="Never" />
+    <!-- Runtime data (keys, media) lives on the server; a publish must never carry or wipe it. -->
+    <Content Remove="App_Data**" />
+    <None Remove="App_Data**" />
+    <Compile Remove="App_Data**" />
+    <EmbeddedResource Remove="App_Data**" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ListingSearch.Contract\ListingSearch.Contract.csproj" />
+  </ItemGroup>
+
+</Project>
