@@ -1,0 +1,112 @@
+using ListingSearch.Web.Data;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace ListingSearch.Tests;
+
+public class SeederTests : IDisposable
+{
+    private readonly TestDb _db = new();
+
+    public void Dispose() => _db.Dispose();
+
+    private Seeder Seeder(params (string Key, string? Value)[] settings) =>
+        new(_db, new ConfigurationBuilder().AddInMemoryCollection(settings.ToDictionary(s => s.Key, s => s.Value)).Build(), TimeProvider.System, NullLogger<Seeder>.Instance);
+
+    private async Task<(int Tenants, int Domains, int Sets)> Counts()
+    {
+        await using var db = _db.CreateDbContext();
+        return (await db.Tenants.CountAsync(), await db.TenantDomains.CountAsync(), await db.SeedSets.CountAsync());
+    }
+
+    [Fact]
+    public async Task Running_twice_changes_nothing()
+    {
+        var seeder = Seeder(("Seed:DemoTenant", "true"), ("Seed:TenantDomains:beautifulday:0", "search.example.test"));
+        await seeder.RunAsync();
+        var first = await Counts();
+        await seeder.RunAsync();
+        Assert.Equal(first, await Counts());
+        Assert.Equal((2, 1, 1), first);
+    }
+
+    [Fact]
+    public async Task The_seeded_tenant_has_the_documented_values_and_blank_contact_fields()
+    {
+        await Seeder().RunAsync();
+        await using var db = _db.CreateDbContext();
+        var t = await db.Tenants.SingleAsync(x => x.Key == "beautifulday");
+        Assert.Equal("Beautiful Day Realty", t.Name);
+        Assert.Equal(TenantStatus.Active, t.Status);
+        Assert.Equal("Beautiful Day Realty", t.ParentSiteName);
+        Assert.Equal("https://www.beautifuldayrealty.com", t.ParentSiteUrl);
+        Assert.Equal("beautifuldayrealty.com", t.ReturnHosts);
+        Assert.All(new[] { t.Phone, t.Email, t.Street, t.City, t.State, t.Postal, t.LicenseText }, Assert.Null);
+    }
+
+    [Fact]
+    public async Task An_edited_tenant_name_survives_a_further_run()
+    {
+        await Seeder().RunAsync();
+        await using (var db = _db.CreateDbContext())
+        {
+            (await db.Tenants.SingleAsync(x => x.Key == "beautifulday")).Name = "Edited Name";
+            await db.SaveChangesAsync();
+        }
+        await Seeder().RunAsync();
+        await using var check = _db.CreateDbContext();
+        Assert.Equal("Edited Name", (await check.Tenants.SingleAsync(x => x.Key == "beautifulday")).Name);
+    }
+
+    [Fact]
+    public async Task The_domain_set_is_applied_once_and_a_deleted_domain_does_not_come_back()
+    {
+        var seeder = Seeder(("Seed:TenantDomains:beautifulday:0", "search.example.test"), ("Seed:TenantDomains:beautifulday:1", "second.example.test"));
+        await seeder.RunAsync();
+        await using (var db = _db.CreateDbContext())
+        {
+            var domains = await db.TenantDomains.OrderBy(d => d.Id).ToListAsync();
+            Assert.Equal(["search.example.test", "second.example.test"], domains.Select(d => d.Host));
+            Assert.Equal([true, false], domains.Select(d => d.IsPrimary));
+            db.TenantDomains.RemoveRange(domains);
+            await db.SaveChangesAsync();
+        }
+        await seeder.RunAsync();
+        Assert.Equal(0, (await Counts()).Domains);
+    }
+
+    [Fact]
+    public async Task Without_a_domain_list_no_domain_set_is_recorded()
+    {
+        await Seeder().RunAsync();
+        await using var db = _db.CreateDbContext();
+        Assert.False(await db.SeedSets.AnyAsync(s => s.Name == "beautifulday-domains-1"));
+        Assert.Equal(0, await db.TenantDomains.CountAsync());
+    }
+
+    [Fact]
+    public async Task Demo_exists_only_when_the_setting_is_true()
+    {
+        await Seeder().RunAsync();
+        await using (var db = _db.CreateDbContext()) Assert.False(await db.Tenants.AnyAsync(t => t.Key == "demo"));
+        await Seeder(("Seed:DemoTenant", "true")).RunAsync();
+        await using var check = _db.CreateDbContext();
+        var demo = await check.Tenants.SingleAsync(t => t.Key == "demo");
+        Assert.Equal("Demo Realty", demo.Name);
+        Assert.Equal(TenantStatus.Active, demo.Status);
+    }
+
+    [Fact]
+    public async Task A_context_with_no_scope_sees_no_tenant_domains()
+    {
+        await Seeder(("Seed:TenantDomains:beautifulday:0", "search.example.test")).RunAsync();
+        await using var none = new SearchDbContext(new DbContextOptionsBuilder<SearchDbContext>().UseSqlServer(TestDb.ConnectionStringFor(_db.Name)).Options);
+        Assert.Equal(0, await none.TenantDomains.CountAsync());
+        var tenantId = await _db.CreateDbContext().Tenants.Where(t => t.Key == "beautifulday").Select(t => t.Id).SingleAsync();
+        none.Scope = TenantScope.ForTenant(tenantId);
+        Assert.Equal(1, await none.TenantDomains.CountAsync());
+        none.Scope = TenantScope.ForTenant(tenantId + 1000);
+        Assert.Equal(0, await none.TenantDomains.CountAsync());
+    }
+}

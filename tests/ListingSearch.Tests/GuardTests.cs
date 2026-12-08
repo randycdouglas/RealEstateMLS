@@ -45,6 +45,25 @@ public class GuardTests
     }
 
     [Fact]
+    public void Migrate_is_called_only_inside_the_Development_branch_of_Program()
+    {
+        var call = new Regex(@"\.Migrate(Async)?\(");
+        var offenders = new List<string>();
+        foreach (var file in SourceFiles("*.cs").Where(f => !f.Contains($"{Path.DirectorySeparatorChar}Migrations{Path.DirectorySeparatorChar}")))
+        {
+            var text = File.ReadAllText(file);
+            foreach (Match m in call.Matches(text))
+            {
+                var branch = text[..m.Index].LastIndexOf("if (", StringComparison.Ordinal);
+                var inDevelopment = Path.GetFileName(file) == "Program.cs" && branch >= 0 && text[branch..m.Index].Contains("IsDevelopment()");
+                if (!inDevelopment) offenders.Add(file);
+            }
+        }
+        Assert.Empty(offenders);
+        Assert.Contains(SourceFiles("Program.cs"), f => call.IsMatch(File.ReadAllText(f)));
+    }
+
+    [Fact]
     public void Gitignore_lists_required_entries()
     {
         var lines = File.ReadAllLines(Path.Combine(RepoRoot.Path, ".gitignore")).Select(l => l.Trim()).ToList();

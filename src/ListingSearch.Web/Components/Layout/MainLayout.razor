@@ -1,0 +1,56 @@
+@inherits LayoutComponentBase
+@inject TenantAccessor Accessor
+@inject TenantUrls Urls
+
+@if (Accessor.Current?.Tenant is { } tenant)
+{
+    <a class="skip-link" href="#main">Skip to main content</a>
+    <header class="site-header">
+        <div class="container site-header__inner">
+            <a class="brand" href="@Urls.Home()">@tenant.Name</a>
+        </div>
+    </header>
+    <main id="main" tabindex="-1">
+        @Body
+    </main>
+    <footer class="site-footer">
+        <div class="container">
+            <p class="site-footer__name">@tenant.Name</p>
+            @if (HasAddress(tenant))
+            {
+                <address class="site-footer__address">
+                    @if (!string.IsNullOrWhiteSpace(tenant.Street)) { <span class="nap__line">@tenant.Street</span> }
+                    @if (!string.IsNullOrWhiteSpace(CityLine(tenant))) { <span class="nap__line">@CityLine(tenant)</span> }
+                </address>
+            }
+            @if (!string.IsNullOrWhiteSpace(tenant.Phone))
+            {
+                <p class="site-footer__phone">@tenant.Phone</p>
+            }
+            @if (!string.IsNullOrWhiteSpace(tenant.Email))
+            {
+                <p class="site-footer__email"><a href="mailto:@tenant.Email">@tenant.Email</a></p>
+            }
+            @if (!string.IsNullOrWhiteSpace(tenant.LicenseText))
+            {
+                <p class="site-footer__license">@tenant.LicenseText</p>
+            }
+        </div>
+    </footer>
+}
+else
+{
+    <main id="main" tabindex="-1">
+        @Body
+    </main>
+}
+
+@code {
+    private static bool HasAddress(TenantInfo t) => !string.IsNullOrWhiteSpace(t.Street) || !string.IsNullOrWhiteSpace(CityLine(t));
+
+    private static string CityLine(TenantInfo t)
+    {
+        var region = string.Join(" ", new[] { t.State, t.Postal }.Where(s => !string.IsNullOrWhiteSpace(s)));
+        return string.Join(", ", new[] { t.City, region }.Where(s => !string.IsNullOrWhiteSpace(s)));
+    }
+}

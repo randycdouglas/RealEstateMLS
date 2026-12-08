@@ -1,4 +1,25 @@
 @page "/"
+@inject TenantAccessor Accessor
+@inject TenantUrls Urls
+@inject IConfiguration Config
 
-<h1>Listing search</h1>
-<p>URL contract version @ContractVersion.Value</p>
+@if (Accessor.Current?.Tenant is { } tenant)
+{
+    <PageTitle>@tenant.Name</PageTitle>
+    <HeadContent>
+        <link rel="canonical" href="@Urls.Canonical("/")" />
+    </HeadContent>
+    <div class="container">
+        <h1>@tenant.Name</h1>
+        <p>Listings are being set up.</p>
+    </div>
+}
+else
+{
+    var platformName = Config["Platform:Name"];
+    <PageTitle>@(string.IsNullOrWhiteSpace(platformName) ? "Listing search" : platformName)</PageTitle>
+    <div class="container">
+        <h1>@(string.IsNullOrWhiteSpace(platformName) ? "Listing search" : platformName)</h1>
+        <p>This is the platform address. Open a brokerage's search site from that brokerage's own link.</p>
+    </div>
+}

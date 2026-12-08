@@ -1,0 +1,25 @@
+using ListingSearch.Web.Data;
+
+namespace ListingSearch.Web.Tenancy;
+
+public enum Resolution { Domain, Query, Default }
+
+/// <summary>The tenant fields pages need, copied out of the entity so nothing holds a tracked row.</summary>
+public sealed record TenantInfo(
+    int Id, string Key, string Name, TenantStatus Status, string ReturnHosts, string? ParentSiteUrl, string? ParentSiteName,
+    string? Phone, string? Email, string? Street, string? City, string? State, string? Postal, string? LicenseText);
+
+/// <summary>
+/// The outcome of resolution for one request (LS 2.2 step 9), kept in <c>HttpContext.Items</c>.
+/// <see cref="Tenant"/> null means no tenant is known (platform page, admin pass-through).
+/// </summary>
+public sealed record TenantContext(TenantInfo? Tenant, Resolution? ResolvedBy, string? CanonicalOrigin, bool CanonicalCarriesAccount, bool IsPlatformPage)
+{
+    public const string ItemKey = "ListingSearch.TenantContext";
+
+    public static readonly TenantContext None = new(null, null, null, false, false);
+    public static readonly TenantContext PlatformPage = new(null, null, null, false, true);
+
+    /// <summary>Internal links and forms carry account=key only when the tenant was chosen by the query (LS 2.2).</summary>
+    public string? AccountKey => Tenant is not null && ResolvedBy == Resolution.Query ? Tenant.Key : null;
+}

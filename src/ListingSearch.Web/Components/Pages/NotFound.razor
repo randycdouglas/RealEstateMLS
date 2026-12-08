@@ -1,0 +1,21 @@
+@page "/not-found"
+@inject TenantUrls Urls
+
+<PageTitle>Page not found</PageTitle>
+<HeadContent>
+    <meta name="robots" content="noindex, nofollow" />
+</HeadContent>
+<div class="container not-found">
+    <h1>Page not found</h1>
+    <p>We could not find that page.</p>
+    <p><a class="button" href="@Urls.Home()">Search homes</a></p>
+</div>
+
+@code {
+    [CascadingParameter] private HttpContext? HttpContext { get; set; }
+
+    protected override void OnInitialized()
+    {
+        if (HttpContext is not null) HttpContext.Response.StatusCode = StatusCodes.Status404NotFound;
+    }
+}
