@@ -40,7 +40,7 @@ public class SeederTests : IDisposable
         var first = await Counts();
         await seeder.RunAsync();
         Assert.Equal(first, await Counts());
-        Assert.Equal((2, 1, 3), first);   // two tenants, one domain, three seed sets (domains, two brand sets)
+        Assert.Equal((2, 1, 5), first);   // two tenants, one domain, five seed sets (domains, two brand sets, two source sets)
     }
 
     [Fact]
@@ -120,5 +120,32 @@ public class SeederTests : IDisposable
         Assert.Equal(1, await none.TenantDomains.CountAsync());
         none.Scope = TenantScope.ForTenant(tenantId + 1000);
         Assert.Equal(0, await none.TenantDomains.CountAsync());
+    }
+
+    [Fact]
+    public async Task The_sample_source_is_seeded_once_and_linked_to_both_tenants()
+    {
+        var seeder = Seeder(("Seed:DemoTenant", "true"));
+        await seeder.RunAsync();
+        await seeder.RunAsync();
+        await using var db = _db.CreateDbContext();
+        var source = await db.ListingSources.SingleAsync();
+        Assert.Equal(("sample-houma", "Sample listings", true, true, 60), (source.Code, source.Name, source.IsSample, source.Enabled, source.SyncIntervalMinutes));
+        Assert.Equal("Active,Pending", source.DisplayableStatuses);
+        Assert.Equal(2, await db.TenantSources.IgnoreQueryFilters().CountAsync());
+        Assert.True(await db.SeedSets.AnyAsync(s => s.Name == "beautifulday-sources-1"));
+        Assert.True(await db.SeedSets.AnyAsync(s => s.Name == "demo-sources-1"));
+    }
+
+    [Fact]
+    public async Task Removing_a_tenant_source_link_is_not_undone_by_the_next_start()
+    {
+        var seeder = Seeder();
+        await seeder.RunAsync();
+        await using (var db = _db.CreateDbContext())
+            await db.TenantSources.IgnoreQueryFilters().ExecuteDeleteAsync();
+        await seeder.RunAsync();
+        await using var check = _db.CreateDbContext();
+        Assert.Equal(0, await check.TenantSources.IgnoreQueryFilters().CountAsync());
     }
 }

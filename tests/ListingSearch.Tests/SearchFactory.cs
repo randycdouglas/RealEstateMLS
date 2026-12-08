@@ -15,7 +15,15 @@ public class SearchFactory : WebApplicationFactory<Program>
 
     private readonly string _mediaPath = Path.Combine(Path.GetTempPath(), "ls-media-" + Guid.NewGuid().ToString("N"));
 
-    protected virtual IDictionary<string, string?> Settings => new Dictionary<string, string?>();
+    protected virtual IDictionary<string, string?> Settings => new Dictionary<string, string?>
+    {
+        // The background sync would race the tests; sync tests drive the service directly.
+        ["Sync:BackgroundEnabled"] = "false",
+        ["Internal:JobToken"] = TestToken
+    };
+
+    /// <summary>A recognisable fake token, 40 characters. Not a credential.</summary>
+    public const string TestToken = "test-job-token-0123456789-abcdefghijklmnop";
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {

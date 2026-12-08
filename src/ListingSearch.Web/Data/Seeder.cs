@@ -16,6 +16,9 @@ public sealed class Seeder(IDbContextFactory<SearchDbContext> factory, IConfigur
     public const string BeautifulDayDomainsSet = "beautifulday-domains-1";
     public const string BeautifulDayBrandSet = "beautifulday-brand-1";
     public const string DemoBrandSet = "demo-brand-1";
+    public const string SampleSourceCode = "sample-houma";
+    public const string BeautifulDaySourcesSet = "beautifulday-sources-1";
+    public const string DemoSourcesSet = "demo-sources-1";
 
     /// <summary>The logo file kept in this repository, relative to the content root.</summary>
     public const string BeautifulDayLogoPath = "Data/Seed/tenants/beautifulday/logo.webp";
@@ -52,11 +55,19 @@ public sealed class Seeder(IDbContextFactory<SearchDbContext> factory, IConfigur
 
         var demo = config.GetValue<bool>("Seed:DemoTenant");
         if (demo) await EnsureTenantAsync(db, new Tenant { Key = DemoKey, Name = "Demo Realty", Status = TenantStatus.Active }, ct);
+        if (!await db.ListingSources.AnyAsync(s => s.Code == SampleSourceCode, ct))
+            db.ListingSources.Add(new ListingSource
+            {
+                Code = SampleSourceCode, Name = "Sample listings", ProviderKind = ListingProviderKind.Sample, IsSample = true, Enabled = true,
+                SyncIntervalMinutes = 60, MediaMode = MediaMode.LocalFile, DisplayableStatuses = "Active,Pending", MaxDataAgeHours = null, MaxResultsPerSearch = 500
+            });
         await db.SaveChangesAsync(ct);
 
         await ApplyDomainsSetAsync(db, ct);
         await ApplyBeautifulDayBrandSetAsync(db, ct);
         if (demo) await ApplyDemoBrandSetAsync(db, ct);
+        await ApplySourcesSetAsync(db, BeautifulDaySourcesSet, BeautifulDayKey, ct);
+        if (demo) await ApplySourcesSetAsync(db, DemoSourcesSet, DemoKey, ct);
 
         await tx.CommitAsync(ct);
     }
@@ -120,6 +131,16 @@ public sealed class Seeder(IDbContextFactory<SearchDbContext> factory, IConfigur
         tenant.BrandHeader = "#0B5CAD";
         tenant.BrandFooter = "#1F2933";
         tenant.FontPair = "system";
+        await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>Subscribes a tenant to the sample source, once.</summary>
+    private async Task ApplySourcesSetAsync(SearchDbContext db, string set, string tenantKey, CancellationToken ct)
+    {
+        if (!await BeginSetAsync(db, set, ct)) return;
+        var tenantId = await db.Tenants.Where(t => t.Key == tenantKey).Select(t => t.Id).FirstAsync(ct);
+        var sourceId = await db.ListingSources.Where(s => s.Code == SampleSourceCode).Select(s => s.Id).FirstAsync(ct);
+        db.TenantSources.Add(new TenantSource { TenantId = tenantId, SourceId = sourceId, Priority = 0 });
         await db.SaveChangesAsync(ct);
     }
 

@@ -1,5 +1,6 @@
 using ListingSearch.Web.Common;
 using ListingSearch.Web.Data;
+using ListingSearch.Web.Listings;
 using ListingSearch.Web.Tenancy;
 using Microsoft.EntityFrameworkCore;
 
@@ -16,6 +17,9 @@ builder.Services.AddDbContextFactory<SearchDbContext>((sp, options) =>
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<MediaStore>();
 builder.Services.AddSingleton<Seeder>();
+builder.Services.AddSingleton<IListingProvider, SampleListingProvider>();
+builder.Services.AddSingleton<ListingSyncService>();
+builder.Services.AddHostedService<ListingSyncBackgroundService>();
 builder.Services.AddSingleton<TenantResolver>();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<TenantAccessor>();
@@ -43,6 +47,7 @@ app.UseAntiforgery();
 app.MapStaticAssets();
 app.MapHealthChecks("/healthz");
 app.MapSiteEndpoints();
+app.MapInternalEndpoints();
 app.MapRazorComponents<ListingSearch.Web.Components.App>();
 
 app.Run();
