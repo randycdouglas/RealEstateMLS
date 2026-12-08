@@ -275,18 +275,19 @@ public static class SampleData
 
     private static List<MediaRecord> Media(int index, string kind, string listingNumber)
     {
-        var count = 3 + (int)(Hash(index, 0, 6) % 6);   // 3 to 8
-        var start = (int)(Hash(index, 0, 7) % (ulong)PhotoNames.Count);
-        var step = new[] { 1, 5, 7, 11 }[Hash(index, 0, 8) % 4];   // coprime with 24, so the picks are distinct
+        // Land shows only the empty-lot scene; everything else shows the house and camp scenes.
+        var pool = kind == "land" ? PhotoNames.Where(n => n.StartsWith("lot-")).ToArray() : PhotoNames.Where(n => !n.StartsWith("lot-")).ToArray();
+        var count = kind == "land" ? 3 + (int)(Hash(index, 0, 6) % 2) : 3 + (int)(Hash(index, 0, 6) % 6);   // land 3 to 4, others 3 to 8
+        var start = (int)(Hash(index, 0, 7) % (ulong)pool.Length);
+        var step = kind == "land" ? 1 : new[] { 1, 3, 7, 9 }[Hash(index, 0, 8) % 4];   // coprime with 20, so the picks are distinct
         var media = new List<MediaRecord>();
         for (var n = 0; n < count; n++)
         {
-            var name = PhotoNames[(start + n * step) % PhotoNames.Count];
+            var name = pool[(start + n * step) % pool.Length];
             media.Add(new MediaRecord(n, PhotoUrl(name), $"Sample photo {n + 1} for {listingNumber}", 800, 600));
         }
         return media;
     }
-
     private static SampleCommunity PickWeighted(Rng rng)
     {
         var total = Communities.Sum(c => c.Weight);
