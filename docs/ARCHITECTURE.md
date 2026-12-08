@@ -1,10 +1,21 @@
 # RealEstateMLS architecture (listing search service)
 
-This repository, `github.com/randycdouglas/RealEstateMLS`, holds **one** application: `ListingSearch.Web`, a standalone, multi-tenant, hosted IDX-style listing search. Any brokerage website attaches to it by plain links. Beautiful Day Realty is tenant number one, with no special treatment.
+This repository, `github.com/randycdouglas/RealEstateMLS`, holds **one** application: `ListingSearch.Web`, a standalone, multi-tenant, hosted IDX-style listing search. Any brokerage website attaches to it by plain links. Beautiful Day Realty is tenant number one, with no special treatment in code: everything that makes its search site look and behave like its own is tenant data.
 
 The Beautiful Day Realty marketing website is a **separate application in a separate repository**, `github.com/randycdouglas/BeautifulDayRealty`, with its own solution, database, docs and deployment. The two share no code, no database and no build. They meet only at the public URL contract in `SEARCH_URL_CONTRACT.md`.
 
-Docs in this repository: this file, `LISTING_SEARCH_DESIGN.md` (LS), `SEARCH_URL_CONTRACT.md` (the versioned public contract; the canonical copy lives here), `BUILD_SLICES.md`.
+Revised 2026-12-08 (second revision) for the first production host, the early deploy and the ROAM/Spark feed. `DESIGN_DECISIONS.md` lists what changed and why.
+
+Docs in this repository:
+
+| Document | Owns |
+| --- | --- |
+| `ARCHITECTURE.md` (this file) | Stack, repository layout, conventions, hosting, configuration, testing |
+| `LISTING_SEARCH_DESIGN.md` (LS) | Tenancy, data model, sync, search behaviour, compliance, branding, admin |
+| `SEARCH_URL_CONTRACT.md` | The versioned public link contract; the canonical copy lives here |
+| `BUILD_SLICES.md` | Build order and acceptance criteria |
+| `DESIGN_DECISIONS.md` | Decisions taken after the first design, with reasons and rejected options; the list of things that need the owner |
+| `DEPLOYMENT_RUNBOOK.md` | How the service is put on the production host. A skeleton until slice D1 fills it in |
 
 Working agreement: design comes from Fable (these docs), implementation from Sonnet, one slice at a time from `BUILD_SLICES.md`. A slice that needs a design decision not written here stops and asks; it does not invent one.
 
@@ -15,8 +26,10 @@ C:\Users\rdouglas\source\repos\
   RealEstateMLS\                   this repo (listing search service)
     RealEstateMLS.slnx
     Directory.Build.props          net10.0, Nullable, ImplicitUsings, TreatWarningsAsErrors
-    docs\                          ARCHITECTURE, LISTING_SEARCH_DESIGN, SEARCH_URL_CONTRACT, BUILD_SLICES
-    scripts\                       publish-search.ps1
+    global.json                    SDK 10.0.100, rollForward latestFeature
+    docs\                          the six documents listed above
+    scripts\                       make-schema.ps1 (D1); make-sample-photos.ps1 (L2)
+    .local\                        git-ignored scratch output (schema.sql, local publish folders)
     src\
       ListingSearch.Contract\      class library; pure; no EF, no ASP.NET hosting
       ListingSearch.Web\           Blazor Web App, own DbContext, own migrations
@@ -51,69 +64,96 @@ A small class library that is the executable form of `SEARCH_URL_CONTRACT.md`. I
 | --- | --- | --- | --- |
 | Search URL building | `ListingSearch.Contract` (`SearchQuery` full parse and serialize; `SearchLinks`) | Its own small link builder written against the contract document (it builds links, and canonicalizes a pasted search link; it does nothing else) | The **contract document and its test vectors**, implemented as tests in both repos. Not by sharing source |
 | `ReturnLink` | `ListingSearch.Contract` | Not needed (only the search service validates return URLs) | n/a |
-| `BrandColor` / `BrandPalette` | `ListingSearch.Web/Common` (tenant colours) | Its own copy | Nothing; each evolves for its own needs. Both port Storefront's unit tests |
+| `BrandColor` / `BrandPalette` | `ListingSearch.Web/Common` (tenant colours, slice B1) | Removed there (its tokens are fixed) | n/a |
 | `LeadGuard` (honeypot, timing, limits) | `ListingSearch.Web/Common` | Its own copy | Nothing |
 | `IEmailSender`, `SmtpEmailSender` (MailKit), `LogEmailSender`, outbox | `ListingSearch.Web/Common` | Its own copy | Nothing |
 | `Slug` | `ListingSearch.Web/Common` | Its own copy | Nothing |
+| Deploy helpers: `TrustedProxies`, `ClientAddress`, `StartupChecks`, `SitePaths`, `DatabaseHealthCheck`, the `/internal/diag` endpoint, `scripts/make-schema.ps1`, the Web Deploy profile | `ListingSearch.Web/Common` and `scripts` (slice D1), adapted for tenancy | The originals (`src/BeautifulDay.Web/Common`), proven on the same host | Nothing. Copied once from brokerage commit `342e38c`, each file with a comment naming its origin |
+| Scale tokens and base element rules of the stylesheet | `wwwroot/css/search.css` (slice B1) | `wwwroot/css/site.css` | Nothing. The brokerage look reaches a tenant site as **tenant data** (colours, font pair, logo), never as shared CSS; see LS section 9 |
 
 Rules:
 
 - **No shared NuGet package, git submodule, or cross-repo project reference.** Each helper is under 200 lines; a private feed or submodule would cost more than the duplication and would couple two release schedules that should be free.
 - The **only** cross-repo obligation is the URL contract. Everything else may diverge.
 - When a helper is first written in one repo and later needed in the other, it is copied once with a comment naming its origin, then owned locally.
-- Reference source for ported code (read-only): `C:\Users\rdouglas\source\repos\Storefront.Design` (`ReturnLink.cs`, `WebsiteLinks.cs`, `Branding.cs`, `Tenancy.cs`).
+- Reference source for ported code (read-only): `C:\Users\rdouglas\source\repos\Storefront.Design` (`ReturnLink.cs`, `WebsiteLinks.cs`, `Branding.cs`, `Tenancy.cs`) and `C:\Users\rdouglas\source\repos\BeautifulDayRealty` (the deploy helpers above, the stylesheet, the logo and font files). Nothing in either folder is ever modified by work on this repository.
 
 ## 2. Stack and rendering model
 
-- .NET 10, Blazor Web App template, EF Core 10, SQL Server (LocalDB in development), ASP.NET Core Identity, MailKit. xUnit for tests.
-- **Rendering decision (differs from Storefront, deliberately):** public pages are **static server-side rendered** Razor components. No circuit, no SignalR for anonymous visitors. Reasons: crawlable HTML for SEO, every page state is a shareable URL (which is the whole point of a link-out search), no circuit memory per visitor on shared hosting, and it behaves well behind Cloudflare.
-  - Search and filter forms are `<form method="get">`. Lead forms are POST with antiforgery (`[SupplyParameterFromForm]`).
-  - Small client behaviours (photo gallery, mortgage calculator, map, copy-link, favorite toggle) are vendored JS modules in `wwwroot/js`, loaded per page. No CDN, no npm build step.
-  - **Admin areas use `InteractiveServer`** (editing grids, uploads, live previews), on the admin host only.
-- Because public pages are static SSR, the tenant is resolved per HTTP request by middleware and read from `HttpContext.Items`. There is no circuit to hand it to. Admin components derive their tenant from the signed-in user's claims, never from a URL.
+- .NET 10, Blazor Web App template, EF Core 10, SQL Server (LocalDB in development), ASP.NET Core Identity (from L10), MailKit (from L8). xUnit, `Microsoft.AspNetCore.Mvc.Testing` and AngleSharp for tests. No other package without an architect decision.
+- **The whole application is static server-side rendered Razor components, admin included** (changed 2026-12-08, decision A-1). No interactive render mode, no SignalR circuit, and `blazor.web.js` is not referenced anywhere. Reasons: crawlable HTML, every page state is a shareable URL (the whole point of a link-out search), no circuit memory per visitor on shared hosting, nothing depends on WebSockets passing through Cloudflare and IIS, and the sibling brokerage site runs its admin this way on the same host.
+  - Search and filter forms are `<form method="get">`. Lead forms and admin forms are POST with antiforgery (`[SupplyParameterFromForm]`), Post/Redirect/Get.
+  - Small client behaviours (photo gallery, mortgage calculator, map, copy-link, favorite toggle, admin conveniences such as a colour preview) are vendored ES modules in `wwwroot/js`, loaded per page with `<script type="module" src>`. No inline script, no inline style, no CDN, no npm build step. Every page works without JavaScript.
+- Because pages are static SSR, the tenant is resolved per HTTP request by middleware and read from `HttpContext.Items`. Admin pages derive their tenant from the signed-in user's claims, never from a URL.
 
 ## 3. Conventions
 
-- **Data access:** `IDbContextFactory<T>`; a short-lived context per operation. `AsNoTracking` for reads. Production gets idempotent SQL scripts (`dotnet ef migrations script --idempotent`), never `Migrate()` at startup in Production. Development migrates and seeds at startup.
+- **Data access:** `IDbContextFactory<T>`; a short-lived context per operation. `AsNoTracking` for reads.
+- **Schema:** Development calls `Migrate()` at startup. No other environment ever does. Production schema comes only from `scripts/make-schema.ps1` (`dotnet ef migrations script --idempotent`, UTF-8 without BOM), imported by hand in the hosting panel before the build that needs it is published. A production database that is behind stops the start (startup checks).
+- **Seeding runs at startup in every environment**, insert-missing-only (LS section 2.4). It never updates or deletes a row. Seeded rows an administrator may later delete are guarded by a `SeedSet` marker so they do not come back. Listings are never seeded: they arrive through the sync pipeline, sample data included.
 - **Unconfirmed facts are data, not code.** Phone, hours, license numbers, mortgage rates, MLS names and disclaimers are stored rows edited in admin. A blank value hides its UI element. No placeholder numbers are ever rendered.
-- **Admin host:** `/admin` and `/account` answer only on hosts listed in `Admin:Hosts`; other hosts return 404 for those paths (Storefront rule).
-- **Identity:** cookie auth, lockout on, no public registration. First admin is created at startup from `Admin:Email` / `Admin:Password` (user-secrets in dev, host environment in production) when no admin exists. Passwords and keys never live in the repo.
-- **Uploads:** images only (jpg, png, webp; magic-byte check; 4 MB cap), stored under `App_Data/media` with random file names so a publish never wipes them, served by a `/media/{name}` endpoint with long cache headers.
-- **Public form protection:** antiforgery, `LeadGuard`, and the ASP.NET rate limiter partitioned by client IP (`CF-Connecting-IP` when the request arrives from Cloudflare, else the connection address). Cloudflare Turnstile is a later option, not a v1 dependency.
-- **Email:** a lead is saved first, then mailed through a small outbox table drained by a background service. A mail failure never loses a lead.
-- **Security headers:** HSTS, `X-Content-Type-Options`, `Referrer-Policy: strict-origin-when-cross-origin`, `frame-ancestors 'none'` (link-out, never framed), and a CSP that allows only self plus the configured map tile host.
-- **Hosting:** one monsterasp.net site (IIS, in-process hosting, `web.config` as in Storefront), one SQL Server database, Cloudflare in front. Forwarded headers are trusted for scheme only; the `Host` header is passed through by Cloudflare and is what tenant resolution reads. `/healthz`.
-- **Background work on IIS:** the app pool can idle. Timed jobs run in a `BackgroundService` and also behind a token-protected `POST /internal/run/{job}` endpoint, so an external scheduler can wake the app and trigger them.
+- **Hosts.** `AllowedHosts` is `*`; the tenant resolver is the host filter and answers an unknown host with a plain 404. Three kinds of host exist (LS section 2.2): tenant hosts (`TenantDomain` rows), platform hosts (`Tenancy:PlatformHosts`), admin hosts (`Admin:Hosts`). `/admin` and `/account` answer only on admin hosts; elsewhere they are 404.
+- **Canonical origin is per tenant**: `https://` + the tenant's primary `TenantDomain` host. There is no site-wide canonical setting. A tenant without a domain is canonical on the first platform host with `account=key`.
+- **Identity (from L10):** cookie auth, lockout on, no public registration. First admin is created at startup from `Admin:Email` / `Admin:Password` when no admin exists. Passwords, keys and feed tokens never live in the repository.
+- **Secrets** live in user-secrets in development and in an untracked `appsettings.Local.json` beside the binaries in production (loaded last, excluded from publish, git-ignored). Guard tests fail the build when a tracked `appsettings*.json` contains `Password=`, `User Id=`, `databaseasp.net`, a non-empty `AccessToken`, or `REPLACE`.
+- **Media:** files under `Media:Path` (default `App_Data/media`, outside the web root, never part of a publish) with random names, a `Media` row each, served by `/media/{name}` with long cache headers. From B1 the store holds seeded tenant logos; uploads (images only: jpg, png, webp; magic-byte check; 4 MB cap) arrive with L11.
+- **Data protection keys** persist to `DataProtection:KeyPath` (default `App_Data/keys` in Production), application name `ListingSearch.Web`, no encryption at rest.
+- **Proxy trust:** nothing is trusted by default. From addresses in `ForwardedHeaders:KnownNetworks` / `KnownProxies` only (Cloudflare's published ranges in Production): `X-Forwarded-Proto` sets the scheme and `CF-Connecting-IP` gives the client address. `X-Forwarded-For` and `X-Forwarded-Host` are never read. The `Host` header is passed through by Cloudflare and is what tenant resolution reads.
+- **HTTPS:** redirect (308, port 443) and HSTS (30 days, no `includeSubDomains`, no preload) outside Development, each with a switch (`Security:HttpsRedirect`, `Security:Hsts`) so a redirect loop can be stopped from the server's `appsettings.Local.json` without a redeploy.
+- **Startup checks:** outside Development the app validates configuration, folders and database before serving and refuses to start with one message that begins `Startup checks failed:` and lists every failure, with no secret in it.
+- **Indexing is closed by default** (LS section 8.1): a response is indexable only in Production, with `Indexing:LaunchApproved` true, on a tenant's primary host, for a tenant with no sample source. Everything else carries `X-Robots-Tag: noindex, nofollow`, a `noindex` meta and a `robots.txt` of `Disallow: /`.
+- **Public form protection (from L8):** antiforgery, `LeadGuard`, and the ASP.NET rate limiter partitioned by `ClientAddress`. Cloudflare Turnstile is a later option, not a v1 dependency.
+- **Email (from L8):** a lead is saved first, then mailed through a small outbox table drained by a background service. A mail failure never loses a lead.
+- **Security headers:** D1 sends `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin` and `X-Frame-Options: DENY` (link-out, never framed). L16 adds the CSP: self only, plus the configured map tile host and each source's configured media hosts in `img-src`. Nothing built before L16 may need an inline script or inline style.
+- **Hosting:** one monsterasp.net site (IIS, in-process, the `web.config` the SDK generates), one SQL Server database reachable only from the hosted site, Cloudflare in front (proxied, SSL mode Full (strict)). `/healthz` checks the database. `GET /internal/diag` (token-protected) reports what the host really does.
+- **Background work on IIS:** the app pool can idle. Timed jobs run in a `BackgroundService` and also behind token-protected `POST /internal/run/{job}` endpoints (header `X-Internal-Token` equal to `Internal:JobToken`, at least 32 characters, fixed-time comparison; otherwise the ordinary 404), so an external scheduler can wake the app and trigger them.
+- **Deployment:** no slice deploys. Putting a build online is a runbook step the owner approves each time. Deployed is not launched: see indexing above.
 - **Time:** UTC in the database; displayed in `America/Chicago`.
-- **Accessibility:** WCAG AA contrast (enforced for tenant colors by `BrandPalette`), labelled inputs, keyboard-usable gallery and map list fallback.
+- **Accessibility:** WCAG 2.2 AA; contrast enforced for tenant colours by `BrandPalette`; labelled inputs; keyboard-usable gallery and map list fallback; 48 px touch targets.
 
 ## 4. Configuration keys
 
-`ConnectionStrings:Default`, `Admin:Hosts`, `Admin:Email`, `Admin:Password`, `Email:*`, `Internal:JobToken`, plus:
+| Key | Meaning | Development | Production (`appsettings.Production.json` unless marked secret) |
+| --- | --- | --- | --- |
+| `ConnectionStrings:Default` | Database | LocalDB database `ListingSearch` | **secret**: server `appsettings.Local.json` only |
+| `Tenancy:PlatformHosts` | Hosts that serve any active tenant through `?account=key`; `/` with no key is the platform page | `["localhost"]` | `[]` until the site exists, then the site's `siteNNNNNN.siteasp.net` test address (runbook 1.2) |
+| `Tenancy:AllowAccountQuery`, `Tenancy:DefaultAccountKey` | Development only: allow `?account=` on any host, and a default tenant when absent | `true`, `beautifulday` | absent |
+| `Admin:Hosts` | Hosts that serve `/admin` and `/account` | `["localhost"]` | `["search-admin.beautifuldayrealty.com"]` (decision H-2) |
+| `Admin:Email`, `Admin:Password` | First admin bootstrap (L10) | user-secrets | **secret**; removed after first sign-in |
+| `Seed:DemoTenant` | Seed the second tenant `demo` | `true` | absent (false) |
+| `Seed:TenantDomains:{key}` | Host names given to a seeded tenant; the first is primary | absent | `beautifulday`: `["search.beautifuldayrealty.com"]` |
+| `Indexing:LaunchApproved` | Global launch switch (LS 8.1) | absent | `false` |
+| `ForwardedHeaders:KnownNetworks`, `ForwardedHeaders:KnownProxies` | Trusted proxies | empty | Cloudflare's ranges; empty |
+| `Security:HttpsRedirect`, `Security:Hsts` | Switches, default `true` | not used | default |
+| `DataProtection:KeyPath`, `Media:Path` | Folders, absolute or relative to the content root | unset; `App_Data/media` | `App_Data/keys`; `App_Data/media` |
+| `Internal:JobToken` | Token for `/internal/*` | user-secrets | **secret** |
+| `Platform:Name` | Product name on the platform page, in admin and in the "Powered by" line. Blank hides the line | blank | blank until named |
+| `Map:TileUrl`, `Map:Attribution` | Map tile source (L9; LS 7.3) | OpenStreetMap | open question Q5 |
+| `Sources:{code}:*` | Per listing source: `Vendor`, `BaseUrl`, `AccessToken` (**secret**), `PageSize`, `MaxRequestsPerDay`, `MediaHosts` (LS 5.5). Never stored in the database | absent | set when the feed is licensed |
+| `Email:*` | SMTP (L8) | log sender | **secret** |
 
-| Key | Meaning |
-| --- | --- |
-| `Platform:Name` | Product name shown on the platform page and admin (placeholder until named) |
-| `Tenancy:PlatformHosts` | Hosts that serve any active tenant through `?account=key`; `/` with no key is the platform page |
-| `Tenancy:AllowAccountQuery`, `Tenancy:DefaultAccountKey` | Development only: allow `?account=` on any host, and a default tenant when absent |
-| `Map:TileUrl`, `Map:Attribution` | Map tile source (see search design 7.3) |
-| `Sources:{code}:*` | Feed credentials per listing source; never stored in the database |
-
-## 5. Environments and domains (placeholders until confirmed)
+## 5. Environments and domains
 
 | | Development | Production |
 | --- | --- | --- |
-| Tenant site | `https://localhost:7102/?account=beautifulday` | `search.<firm domain>` as a tenant custom subdomain |
-| Platform + admin | `https://localhost:7102/admin` | `<platform domain>`, `admin.<platform domain>` (unnamed) |
-| The brokerage site that links in (other repo) | `https://localhost:7101` | the firm's domain (unconfirmed) |
+| First tenant's search site | `https://localhost:7102/` (default account `beautifulday`; `?account=demo` for the second tenant) | **`https://search.beautifuldayrealty.com`**, a `TenantDomain` row of tenant `beautifulday`. Its own monsterasp site (one of the owner's free subdomain slots), behind Cloudflare, proxied, Full (strict) |
+| Admin (from L10) | `https://localhost:7102/admin` | `https://search-admin.beautifuldayrealty.com/admin`, a second binding on the **same** monsterasp site. Fallback when the panel refuses a second binding on a subdomain site: `https://search.beautifuldayrealty.com/admin`, by configuration only (decision H-2) |
+| Platform host | `localhost` | None public yet (there is no neutral platform domain). The site's `siteNNNNNN.siteasp.net` address is listed as a platform host so a deploy can be checked without Cloudflare: `https://siteNNNNNN.siteasp.net/?account=beautifulday` |
+| Database | LocalDB `ListingSearch` | A second monsterasp MSSQL database (`db86xxx`), local access only, separate from the brokerage site's |
+| The brokerage site that links in (other repo) | `https://localhost:7101` | `https://www.beautifuldayrealty.com` |
 
-To try the two together locally, run each from its own folder; the brokerage site's `SearchBaseUrl` setting is `https://localhost:7102` and its `SearchAccountKey` is `beautifulday`. Neither needs the other to build, test or start.
+When a neutral platform domain exists it is added to `Tenancy:PlatformHosts` and `Admin:Hosts`; nothing else changes. Tenants on other domains are `TenantDomain` rows plus a binding and a DNS record per host (LS open question Q4).
+
+To try the two applications together locally, run each from its own folder; the brokerage site's `SearchBaseUrl` setting is `https://localhost:7102` and its `SearchAccountKey` is `beautifulday`. Neither needs the other to build, test or start.
 
 ## 6. Testing
 
-- Unit tests for everything pure: `ReturnLink`, `SearchQuery`, `SearchLinks` (including the contract vectors), `BrandPalette`, `LeadGuard`, sync upsert logic, compliance rendering decisions.
-- Integration tests with `WebApplicationFactory` against a throwaway LocalDB database per test class: tenant resolution, tenant leak sweep, search filters, lead capture, admin authorization.
+- Unit tests for everything pure: `ReturnLink`, `SearchQuery`, `SearchLinks` (including the contract vectors), `BrandPalette`, `LeadGuard`, sync upsert logic, compliance rendering decisions, `TrustedProxies`, `ClientAddress`, `IndexingPolicy`.
+- Integration tests with `WebApplicationFactory` against a throwaway LocalDB database per test class: tenant resolution, tenant leak sweep, search filters, lead capture, admin authorization. `SearchFactory` runs as Development. From D1 a `ProductionSearchFactory` runs as Production (database migrated by the test before the host starts, key and media folders in a temporary directory, a known `Internal:JobToken`, base address `https://search.beautifuldayrealty.com`). TestServer has no remote address, so the test project (not the app) supplies one through a startup filter driven by a test-only header.
+- HTML assertions use AngleSharp, not string matching.
 - An architecture test asserts that `ListingSearch.Contract` references no EF Core, ASP.NET Core or `ListingSearch.Web` assembly.
+- Guard tests over the source tree: no `Migrate` call outside the Development branch; no secrets in tracked settings; no `blazor.web.js`, inline `<script>` body, `<style>` element or `style=` attribute in any `.razor` file; no `IgnoreQueryFilters()` in service code.
+- No test calls a real feed. The Spark provider is tested against recorded, scrubbed responses (L17).
 
 ## 7. Non-goals (v1)
 
