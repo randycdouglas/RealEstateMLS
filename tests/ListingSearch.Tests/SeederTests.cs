@@ -1,3 +1,4 @@
+using ListingSearch.Web.Common;
 using ListingSearch.Web.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -8,11 +9,22 @@ namespace ListingSearch.Tests;
 public class SeederTests : IDisposable
 {
     private readonly TestDb _db = new();
+    private readonly string _mediaPath = Path.Combine(Path.GetTempPath(), "ls-media-" + Guid.NewGuid().ToString("N"));
 
-    public void Dispose() => _db.Dispose();
+    public void Dispose()
+    {
+        _db.Dispose();
+        if (Directory.Exists(_mediaPath)) Directory.Delete(_mediaPath, true);
+    }
 
-    private Seeder Seeder(params (string Key, string? Value)[] settings) =>
-        new(_db, new ConfigurationBuilder().AddInMemoryCollection(settings.ToDictionary(s => s.Key, s => s.Value)).Build(), TimeProvider.System, NullLogger<Seeder>.Instance);
+    private Seeder Seeder(params (string Key, string? Value)[] settings)
+    {
+        var values = settings.ToDictionary(s => s.Key, s => s.Value);
+        values["Media:Path"] = _mediaPath;
+        var config = new ConfigurationBuilder().AddInMemoryCollection(values).Build();
+        var env = new TestEnvironment();
+        return new Seeder(_db, config, TimeProvider.System, new MediaStore(config, env, _db), env, NullLogger<Seeder>.Instance);
+    }
 
     private async Task<(int Tenants, int Domains, int Sets)> Counts()
     {
@@ -28,7 +40,7 @@ public class SeederTests : IDisposable
         var first = await Counts();
         await seeder.RunAsync();
         Assert.Equal(first, await Counts());
-        Assert.Equal((2, 1, 1), first);
+        Assert.Equal((2, 1, 3), first);   // two tenants, one domain, three seed sets (domains, two brand sets)
     }
 
     [Fact]

@@ -2,7 +2,7 @@ namespace ListingSearch.Web.Data;
 
 public enum TenantStatus { Draft, Active, Suspended, Closed }
 
-/// <summary>One brokerage = one search site (LS 2.1). Branding columns arrive in B1.</summary>
+/// <summary>One brokerage = one search site (LS 2.1). Branding is B1.</summary>
 public class Tenant
 {
     public int Id { get; set; }
@@ -21,6 +21,22 @@ public class Tenant
     public string? State { get; set; }
     public string? Postal { get; set; }
     public string? LicenseText { get; set; }
+
+    // Branding (B1, LS section 9). Colours are #RRGGBB; the four optional ones fall back to derived values.
+    public int? LogoMediaId { get; set; }
+    public Media? LogoMedia { get; set; }
+    public string? LogoAlt { get; set; }
+    public string? FontPair { get; set; }
+    public string? BrandBackground { get; set; }
+    public string? BrandText { get; set; }
+    public string? BrandPrimary { get; set; }
+    public string? BrandHeader { get; set; }
+    public string? BrandFooter { get; set; }
+    public string? BrandSurfaceAlt { get; set; }
+    public string? BrandHeading { get; set; }
+    public string? BrandMuted { get; set; }
+    public string? BrandBorder { get; set; }
+
     public List<TenantDomain> Domains { get; set; } = [];
 }
 
@@ -40,4 +56,20 @@ public class SeedSet
     public int Id { get; set; }
     public string Name { get; set; } = "";
     public DateTime AppliedUtc { get; set; }
+}
+
+/// <summary>A stored image (B1: seeded tenant logos; uploads arrive with L11). The file lives under <c>Media:Path</c> under a random name.</summary>
+public class Media
+{
+    public int Id { get; set; }
+    /// <summary>Unique, random, like <c>3f9c…e1.webp</c>.</summary>
+    public string FileName { get; set; } = "";
+    public string ContentType { get; set; } = "";
+    /// <summary>Size of the file in bytes.</summary>
+    public long Bytes { get; set; }
+    public int Width { get; set; }
+    public int Height { get; set; }
+    /// <summary>Null = platform-owned.</summary>
+    public int? TenantId { get; set; }
+    public DateTime CreatedUtc { get; set; }
 }

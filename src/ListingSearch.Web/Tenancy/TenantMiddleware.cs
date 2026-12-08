@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Diagnostics;
+using Microsoft.AspNetCore.StaticAssets;
 
 namespace ListingSearch.Web.Tenancy;
 
@@ -20,7 +21,7 @@ public sealed class TenantMiddleware(RequestDelegate next, TenantResolver resolv
         }
 
         // 1. Framework paths, real static files, health, internal and media answer on any host with no tenant.
-        if (IsSkipped(path))
+        if (IsSkipped(ctx))
         {
             await next(ctx);
             return;
@@ -55,11 +56,14 @@ public sealed class TenantMiddleware(RequestDelegate next, TenantResolver resolv
         }
     }
 
-    private bool IsSkipped(PathString path)
+    private bool IsSkipped(HttpContext ctx)
     {
+        var path = ctx.Request.Path;
         var value = path.Value ?? "/";
         if (value.StartsWith("/_", StringComparison.Ordinal)) return true;
         if (path.StartsWithSegments("/healthz") || path.StartsWithSegments("/internal") || path.StartsWithSegments("/media")) return true;
+        // A fingerprinted asset URL (css/search.abc123.css) has no file of that name; the static-asset endpoint that matched it says so.
+        if (ctx.GetEndpoint()?.Metadata.GetMetadata<StaticAssetDescriptor>() is not null) return true;
         return value.Length > 1 && env.WebRootFileProvider.GetFileInfo(value).Exists;
     }
 

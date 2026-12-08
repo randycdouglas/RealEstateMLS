@@ -8,6 +8,8 @@
     <!-- Secrets file lives only on the server; never ship a local copy. -->
     <Content Update="appsettings.Local.json" CopyToPublishDirectory="Never" />
     <!-- Runtime data (keys, media) lives on the server; a publish must never carry or wipe it. -->
+    <!-- Seed files read once by the seeder (the first tenant's logo); copied to the output and publish folders. -->
+    <Content Include="Data/Seed/tenants/**/*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Remove="App_Data**" />
     <None Remove="App_Data**" />
     <Compile Remove="App_Data**" />

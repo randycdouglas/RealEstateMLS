@@ -21,6 +21,9 @@ public sealed class TenantUrls(TenantAccessor accessor)
 
     public string Home() => Path("/");
 
+    /// <summary>A stored media file. Media names are random and tenant-independent (/media answers on any host), so no account key is added.</summary>
+    public string Media(string fileName) => "/media/" + fileName;
+
     /// <summary>A root-relative internal link. <paramref name="query"/> values are percent-encoded; empty values are dropped.</summary>
     public string Path(string path, IEnumerable<KeyValuePair<string, string?>>? query = null) => Build(path, query, AccountKey);
 

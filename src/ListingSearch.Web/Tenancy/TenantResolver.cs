@@ -1,3 +1,4 @@
+using ListingSearch.Web.Common;
 using ListingSearch.Web.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -86,8 +87,13 @@ public sealed class TenantResolver(
             origin = env.IsDevelopment() || firstPlatform is null ? requestOrigin : "https://" + firstPlatform;
         }
 
+        var logo = tenant.LogoMediaId is { } mediaId
+            ? await db.MediaFiles.AsNoTracking().Where(m => m.Id == mediaId).Select(m => new TenantLogo(m.FileName, m.Width, m.Height, tenant.LogoAlt ?? tenant.Name)).FirstOrDefaultAsync(ct)
+            : null;
+        var brand = new BrandInput(tenant.BrandBackground, tenant.BrandText, tenant.BrandPrimary, tenant.BrandHeader, tenant.BrandFooter,
+            tenant.BrandSurfaceAlt, tenant.BrandHeading, tenant.BrandMuted, tenant.BrandBorder);
         var info = new TenantInfo(tenant.Id, tenant.Key, tenant.Name, tenant.Status, tenant.ReturnHosts, tenant.ParentSiteUrl, tenant.ParentSiteName,
-            tenant.Phone, tenant.Email, tenant.Street, tenant.City, tenant.State, tenant.Postal, tenant.LicenseText);
+            tenant.Phone, tenant.Email, tenant.Street, tenant.City, tenant.State, tenant.Postal, tenant.LicenseText, brand, tenant.FontPair, logo);
         return new ResolveResult(ResolveOutcome.Tenant, new TenantContext(info, resolution, origin, carriesAccount, false));
     }
 }

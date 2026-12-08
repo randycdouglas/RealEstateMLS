@@ -14,6 +14,7 @@ builder.Services.AddOptions<AdminOptions>().BindConfiguration("Admin");
 builder.Services.AddDbContextFactory<SearchDbContext>((sp, options) =>
     options.UseSqlServer(sp.GetRequiredService<IConfiguration>().GetConnectionString("Default")));
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<MediaStore>();
 builder.Services.AddSingleton<Seeder>();
 builder.Services.AddSingleton<TenantResolver>();
 builder.Services.AddHttpContextAccessor();
@@ -41,6 +42,7 @@ app.UseAntiforgery();
 
 app.MapStaticAssets();
 app.MapHealthChecks("/healthz");
+app.MapSiteEndpoints();
 app.MapRazorComponents<ListingSearch.Web.Components.App>();
 
 app.Run();

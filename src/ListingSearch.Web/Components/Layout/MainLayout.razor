@@ -1,13 +1,23 @@
 @inherits LayoutComponentBase
 @inject TenantAccessor Accessor
 @inject TenantUrls Urls
+@inject IConfiguration Config
 
 @if (Accessor.Current?.Tenant is { } tenant)
 {
     <a class="skip-link" href="#main">Skip to main content</a>
     <header class="site-header">
         <div class="container site-header__inner">
-            <a class="brand" href="@Urls.Home()">@tenant.Name</a>
+            <a class="brand" href="@Urls.Home()">@Mark(tenant, "brand-name")</a>
+            <nav class="site-nav" aria-label="Primary">
+                <ul class="site-nav__list">
+                    <li><a class="site-nav__link" href="@Urls.Home()">Search</a></li>
+                    @if (ParentSite(tenant) is { } parent)
+                    {
+                        <li><a class="site-nav__link site-nav__link--parent" href="@parent.Url">@parent.Label</a></li>
+                    }
+                </ul>
+            </nav>
         </div>
     </header>
     <main id="main" tabindex="-1">
@@ -15,7 +25,7 @@
     </main>
     <footer class="site-footer">
         <div class="container">
-            <p class="site-footer__name">@tenant.Name</p>
+            <p class="site-footer__name">@Mark(tenant, "site-footer__name-text")</p>
             @if (HasAddress(tenant))
             {
                 <address class="site-footer__address">
@@ -35,6 +45,10 @@
             {
                 <p class="site-footer__license">@tenant.LicenseText</p>
             }
+            @if (!string.IsNullOrWhiteSpace(Config["Platform:Name"]))
+            {
+                <p class="site-footer__powered">Powered by @Config["Platform:Name"]</p>
+            }
         </div>
     </footer>
 }
@@ -46,6 +60,23 @@ else
 }
 
 @code {
+    /// <summary>The logo (unaltered, with its intrinsic size) when the tenant has one, else the name as text.</summary>
+    private RenderFragment Mark(TenantInfo t, string textClass) => @<text>@if (t.Logo is { } logo)
+    {
+        <img class="brand-logo" src="@Urls.Media(logo.FileName)" width="@logo.Width" height="@logo.Height" alt="@logo.Alt" />
+    }
+    else
+    {
+        <span class="@textClass">@t.Name</span>
+    }</text>;
+
+    /// <summary>The parent-site link, only when the stored address is an absolute https URL.</summary>
+    private static (string Url, string Label)? ParentSite(TenantInfo t)
+    {
+        if (!Uri.TryCreate(t.ParentSiteUrl, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps) return null;
+        return (t.ParentSiteUrl!.Trim(), string.IsNullOrWhiteSpace(t.ParentSiteName) ? uri.Host : t.ParentSiteName);
+    }
+
     private static bool HasAddress(TenantInfo t) => !string.IsNullOrWhiteSpace(t.Street) || !string.IsNullOrWhiteSpace(CityLine(t));
 
     private static string CityLine(TenantInfo t)

@@ -21,6 +21,7 @@ public class SearchDbContext(DbContextOptions<SearchDbContext> options) : DbCont
     public DbSet<Tenant> Tenants => Set<Tenant>();
     public DbSet<TenantDomain> TenantDomains => Set<TenantDomain>();
     public DbSet<SeedSet> SeedSets => Set<SeedSet>();
+    public DbSet<Media> MediaFiles => Set<Media>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -40,6 +41,18 @@ public class SearchDbContext(DbContextOptions<SearchDbContext> options) : DbCont
             e.Property(x => x.State).HasMaxLength(50);
             e.Property(x => x.Postal).HasMaxLength(20);
             e.Property(x => x.LicenseText).HasMaxLength(1000);
+            e.Property(x => x.LogoAlt).HasMaxLength(200);
+            e.Property(x => x.FontPair).HasMaxLength(32);
+            e.Property(x => x.BrandBackground).HasMaxLength(7);
+            e.Property(x => x.BrandText).HasMaxLength(7);
+            e.Property(x => x.BrandPrimary).HasMaxLength(7);
+            e.Property(x => x.BrandHeader).HasMaxLength(7);
+            e.Property(x => x.BrandFooter).HasMaxLength(7);
+            e.Property(x => x.BrandSurfaceAlt).HasMaxLength(7);
+            e.Property(x => x.BrandHeading).HasMaxLength(7);
+            e.Property(x => x.BrandMuted).HasMaxLength(7);
+            e.Property(x => x.BrandBorder).HasMaxLength(7);
+            e.HasOne(x => x.LogoMedia).WithMany().HasForeignKey(x => x.LogoMediaId).OnDelete(DeleteBehavior.SetNull);
         });
 
         b.Entity<TenantDomain>(e =>
@@ -50,6 +63,15 @@ public class SearchDbContext(DbContextOptions<SearchDbContext> options) : DbCont
             e.HasIndex(x => x.TenantId).IsUnique().HasFilter("[IsPrimary] = 1").HasDatabaseName("IX_TenantDomains_OnePrimary");
             e.HasOne(x => x.Tenant).WithMany(t => t.Domains).HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Cascade);
             e.HasQueryFilter(x => Scope.All || x.TenantId == Scope.TenantId);
+        });
+
+        b.Entity<Media>(e =>
+        {
+            e.ToTable("Media");
+            e.Property(x => x.FileName).HasMaxLength(64).IsRequired();
+            e.HasIndex(x => x.FileName).IsUnique();
+            e.Property(x => x.ContentType).HasMaxLength(64).IsRequired();
+            e.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
         });
 
         b.Entity<SeedSet>(e =>

@@ -13,6 +13,8 @@ public class SearchFactory : WebApplicationFactory<Program>
     public string DatabaseName { get; } = "ListingSearch_t_" + Guid.NewGuid().ToString("N");
     public string ConnectionString => TestDb.ConnectionStringFor(DatabaseName);
 
+    private readonly string _mediaPath = Path.Combine(Path.GetTempPath(), "ls-media-" + Guid.NewGuid().ToString("N"));
+
     protected virtual IDictionary<string, string?> Settings => new Dictionary<string, string?>();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -20,7 +22,7 @@ public class SearchFactory : WebApplicationFactory<Program>
         builder.UseEnvironment("Development");
         builder.ConfigureAppConfiguration((_, config) =>
         {
-            var all = new Dictionary<string, string?>(Settings) { ["ConnectionStrings:Default"] = ConnectionString };
+            var all = new Dictionary<string, string?>(Settings) { ["ConnectionStrings:Default"] = ConnectionString, ["Media:Path"] = _mediaPath };
             config.AddInMemoryCollection(all);
         });
     }
@@ -55,7 +57,9 @@ public class SearchFactory : WebApplicationFactory<Program>
     protected override void Dispose(bool disposing)
     {
         base.Dispose(disposing);
-        if (disposing) TestDb.Drop(DatabaseName);
+        if (!disposing) return;
+        TestDb.Drop(DatabaseName);
+        if (Directory.Exists(_mediaPath)) Directory.Delete(_mediaPath, true);
     }
 
     /// <summary>Settings that turn the development conveniences off, as in a deployed host.</summary>
