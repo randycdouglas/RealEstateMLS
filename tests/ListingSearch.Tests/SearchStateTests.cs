@@ -39,6 +39,17 @@ public class SearchStateTests : IClassFixture<SampleDataFactory>
     }
 
     [Fact]
+    public async Task A_listing_detail_page_carries_the_banner_and_one_robots_meta_and_so_does_its_404()
+    {
+        var detail = await Get(SearchFixture.Host, "/listing/FX-001");
+        Assert.Single(detail.QuerySelectorAll(".sample-banner"));
+        Assert.Single(detail.QuerySelectorAll("meta[name=robots]"));
+        var missing = await Get(SearchFixture.Host, "/listing/NO-SUCH", 404);
+        Assert.Single(missing.QuerySelectorAll(".sample-banner"));
+        Assert.Single(missing.QuerySelectorAll("meta[name=robots]"));
+    }
+
+    [Fact]
     public async Task The_branded_not_found_page_carries_the_banner_and_one_robots_meta_too()
     {
         var doc = await Get(SearchFixture.Host, "/no-such-page", 404);

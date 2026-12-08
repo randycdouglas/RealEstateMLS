@@ -26,6 +26,7 @@ builder.Services.AddScoped<TenantAccessor>();
 builder.Services.AddScoped<TenantUrls>();
 builder.Services.AddScoped<TenantSources>();
 builder.Services.AddScoped<ListingSearchService>();
+builder.Services.AddScoped<ListingDetailService>();
 builder.Services.AddSingleton<IndexingPolicy>();
 
 builder.Services.AddRazorComponents();
@@ -43,7 +44,7 @@ if (app.Environment.IsDevelopment())
 await app.Services.GetRequiredService<Seeder>().RunAsync();
 
 // An unmatched request is re-executed as /not-found, which TenantMiddleware answers with the branded page (tenant known) or plain text.
-app.UseStatusCodePagesWithReExecute("/not-found");
+app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
 app.UseMiddleware<TenantMiddleware>();
 app.UseAntiforgery();
 

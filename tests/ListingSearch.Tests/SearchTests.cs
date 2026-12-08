@@ -56,8 +56,7 @@ public class SearchTests : IClassFixture<SearchDataFactory>
     [InlineData("q=Thibodaux", "FX-CONDO")]
     [InlineData("q=70301", "FX-CONDO")]
     [InlineData("q=7%20River", "FX-CONDO")]
-    [InlineData("q=FX-LAND", "FX-LAND")]
-    [InlineData("zip=70363", "FX-LAND")]
+        [InlineData("zip=70363", "FX-LAND")]
     [InlineData("city=thibodaux", "FX-CONDO")]
     [InlineData("type=land", "FX-LAND")]
     [InlineData("type=condo,land&sort=price-desc", "FX-CONDO,FX-LAND")]
@@ -97,9 +96,9 @@ public class SearchTests : IClassFixture<SearchDataFactory>
     }
 
     [Fact]
-    public async Task A_mls_number_in_q_finds_that_listing_in_the_results()
+    public async Task A_partial_mls_number_in_q_is_an_ordinary_text_search_with_no_match()
     {
-        Assert.Equal(["FX-007"], await IdsFor("/search?q=FX-007"));
+        Assert.Empty(await IdsFor("/search?q=FX-00"));
     }
 
     // ---- Sorts ----
@@ -242,7 +241,7 @@ public class SearchTests : IClassFixture<SearchDataFactory>
     [Fact]
     public async Task A_card_shows_photo_price_address_facts_and_status_in_that_order()
     {
-        var doc = await Get("/search?q=FX-007");
+        var doc = await Get("/search?q=106%20Oak");
         var card = doc.QuerySelector(".listing-card")!;
         var order = card.QuerySelectorAll("img, .listing-card__price, .listing-card__address, .listing-card__facts, .listing-card__status").Select(e => e.LocalName == "img" ? "photo" : e.ClassList.First(c => c.StartsWith("listing-card__")).Replace("listing-card__", "")).ToList();
         Assert.Equal(["photo", "price", "address", "facts", "status"], order);

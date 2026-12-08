@@ -56,6 +56,21 @@ public sealed class SearchFixture
             fixture.Rows.Add(Row(source.Id, "FX-NOWEB", price: 130000, beds: 3, baths: 2, sqft: 1400, city: "Houma", zip: "70360", street: "58 Optout Pl", daysAgo: 7.5, lot: 0.3m, year: 2001, entireListing: false));
             fixture.Rows.Add(Row(other.Id, "OTHER-1", price: 99000, beds: 3, baths: 2, sqft: 1300, city: "Elsewhere", zip: "99999", street: "1 Far Way", daysAgo: 1, lot: 0.2m, year: 1999));
 
+            // One house with everything a detail page can show.
+            var seven = fixture.Rows.Single(r => r.ListingId == "FX-007");
+            seven.PublicRemarks = "A bright three bedroom home near the bayou. " + new string('x', 30) + " Well kept & ready to move in.";
+            seven.StoriesTotal = 2; seven.GarageSpaces = 2; seven.TaxAnnualAmount = 1800; seven.PropertySubType = "Single Family Residence";
+            seven.WaterfrontYN = true; seven.PoolPrivateYN = true;
+            seven.Details = "{\"Heating\":\"Central\",\"Cooling\":\"Central Air\",\"Roof\":\"Metal\",\"ElementarySchool\":\"Sample Elementary\",\"FloodZone\":\"X\",\"Features\":\"waterfront,pool\"}";
+            seven.Media = [
+                new ListingMedia { Order = 1, Url = "https://photos.example.test/FX-007-b.jpg", Width = 800, Height = 600 },
+                new ListingMedia { Order = 0, Url = "https://photos.example.test/FX-007-a.jpg", Width = 800, Height = 600, Caption = "Front of the house" },
+                new ListingMedia { Order = 2, Url = "https://photos.example.test/FX-007-c.jpg", Width = 800, Height = 600 }];
+            var real = DateTime.UtcNow;
+            seven.OpenHouses = [
+                new OpenHouse { OpenHouseKey = "OH-FUTURE", StartUtc = real.AddDays(2).Date.AddHours(17), EndUtc = real.AddDays(2).Date.AddHours(19), Remarks = "Refreshments served" },
+                new OpenHouse { OpenHouseKey = "OH-PAST", StartUtc = real.AddDays(-3), EndUtc = real.AddDays(-3).AddHours(2) }];
+
             db.Listings.AddRange(fixture.Rows);
             await db.SaveChangesAsync();
             return 0;
@@ -71,7 +86,7 @@ public sealed class SearchFixture
         {
             SourceId = sourceId, ListingKey = "KEY-" + id, ListingId = id, StandardStatus = status, PropertyType = type, TypeBucket = bucket,
             ListPrice = price, OriginalListPrice = price, OnMarketDate = Now.AddDays(-daysAgo), ModificationTimestamp = Now.AddDays(-daysAgo),
-            StreetNumber = parts[0], StreetName = parts.Length > 1 ? parts[1] : null, City = city, StateOrProvince = "LA", PostalCode = zip, CountyOrParish = "Terrebonne",
+            Latitude = 29.6, Longitude = -90.7, StreetNumber = parts[0], StreetName = parts.Length > 1 ? parts[1] : null, City = city, StateOrProvince = "LA", PostalCode = zip, CountyOrParish = "Terrebonne",
             BedroomsTotal = beds, BathroomsTotalDecimal = baths, LivingArea = sqft, LotSizeAcres = lot, YearBuilt = year,
             InternetAddressDisplayYN = addressVisible, InternetEntireListingDisplayYN = entireListing, Removed = removed,
             AddressSlug = addressVisible ? Web.Common.Slug.Make(parts[0], parts.Length > 1 ? parts[1] : null, null, city, "LA", zip) : "",

@@ -1,0 +1,22 @@
+@if (Photos.Count == 0)
+{
+    <div class="gallery gallery--empty"><p class="muted">No photos available.</p></div>
+}
+else
+{
+    <section class="gallery" data-gallery aria-label="Photos">
+        <ul class="gallery__list">
+            @for (var i = 0; i < Photos.Count; i++)
+            {
+                var photo = Photos[i];
+                <li class="gallery__item">
+                    <img class="gallery__image" src="@photo.Url" alt="@photo.Alt" width="@(photo.Width ?? 800)" height="@(photo.Height ?? 600)" loading="@(i == 0 ? "eager" : "lazy")" />
+                </li>
+            }
+        </ul>
+    </section>
+}
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<PhotoModel> Photos { get; set; } = [];
+}

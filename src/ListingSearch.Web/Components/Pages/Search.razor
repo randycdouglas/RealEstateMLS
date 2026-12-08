@@ -3,6 +3,8 @@
 @inject TenantUrls Urls
 @inject TenantSources Sources
 @inject ListingSearchService SearchService
+@inject ListingDetailService Details
+@inject NavigationManager Navigation
 
 @if (Accessor.Current?.Tenant is { } tenant)
 {
@@ -92,6 +94,12 @@ else
     {
         if (Accessor.Current?.Tenant is null) return;
         var parsed = SearchQuery.Parse(HttpContext?.Request.QueryString.Value);
+        // An exact MLS number typed in the search box goes straight to that listing.
+        if (await Details.FindByMlsNumberAsync(parsed.Q) is { } hit)
+        {
+            Navigation.NavigateTo(Urls.Listing(hit.ListingId, hit.Slug));
+            return;
+        }
         _result = await SearchService.SearchAsync(parsed);
         // The page actually shown (an out-of-range page is clamped), so canonical and paging links agree with the content.
         _effective = parsed with { Page = _result.Page };

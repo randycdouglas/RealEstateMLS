@@ -159,7 +159,7 @@ public static class SampleData
             full = Math.Max(1, beds.Value - rng.Next(0, 2));
             half = rng.Next(0, 3) == 0 ? 1 : 0;
             baths = full + half * 0.5m;
-            area = rng.Next(kind == "condo" ? 700 : 950, kind is "mobile" ? 1700 : 3500);
+            area = Math.Min(kind is "mobile" ? 1700 : 3500, beds.Value * (kind == "condo" ? 300 : 380) + rng.Next(kind == "condo" ? 250 : 300, 900));
             lot = kind is "condo" or "townhouse" ? 0.05m : Math.Round((decimal)(0.12 + rng.NextDouble() * 1.4), 2);
             stories = kind == "camp" ? 2 : rng.NextDouble() < .3 ? 2 : 1;
             garage = kind is "mobile" or "camp" ? 0 : rng.Next(0, 4);

@@ -41,6 +41,12 @@ public sealed class TenantUrls(TenantAccessor accessor)
     public string Listing(string listingId, string? slug = null) =>
         Path("/listing/" + Uri.EscapeDataString(listingId) + (string.IsNullOrEmpty(slug) ? "" : "/" + Uri.EscapeDataString(slug)));
 
+    /// <summary>An absolute URL for a root-relative path (Open Graph wants absolute image addresses); other values pass through.</summary>
+    public string Absolute(string url) => url.StartsWith('/') ? (Ctx?.CanonicalOrigin ?? "") + url : url;
+
+    /// <summary>The canonical absolute URL of a listing: one per listing, never with the decorative slug.</summary>
+    public string CanonicalListing(string listingId) => Canonical("/listing/" + Uri.EscapeDataString(listingId));
+
     /// <summary>A stored media file. Media names are random and tenant-independent (/media answers on any host), so no account key is added.</summary>
     public string Media(string fileName) => "/media/" + fileName;
 

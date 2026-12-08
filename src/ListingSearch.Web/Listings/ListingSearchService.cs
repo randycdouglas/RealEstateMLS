@@ -1,4 +1,3 @@
-using System.Linq.Expressions;
 using ListingSearch.Contract;
 using ListingSearch.Web.Data;
 using Microsoft.EntityFrameworkCore;
@@ -80,45 +79,11 @@ public sealed class ListingSearchService(IDbContextFactory<SearchDbContext> fact
         return rows.Select(r => new CityCount(r.City, r.Count)).ToList();
     }
 
-    /// <summary>
-    /// The source and compliance filters: only the tenant's own sources, only listings the seller allows online and the feed still carries, and only statuses the
-    /// visitor asked for that the listing's source may display. Everything else narrows this set.
-    /// </summary>
     private static IQueryable<Listing> Visible(IQueryable<Listing> listings, IReadOnlyList<SourceView> tenantSources, SearchQuery query)
     {
-        listings = listings.Where(l => !l.Removed && l.InternetEntireListingDisplayYN);
         var asked = query.Status.Where(StatusNames.ContainsKey).Select(s => StatusNames[s]).ToList();
-
-        // Sources that allow the same statuses share one predicate.
-        var groups = tenantSources
-            .Select(s => (s.Id, Statuses: asked.Where(s.DisplayableStatuses.Contains).ToList()))
-            .Where(s => s.Statuses.Count > 0)
-            .GroupBy(s => string.Join("|", s.Statuses.Order()))
-            .Select(g => (Ids: g.Select(s => s.Id).ToList(), Statuses: g.First().Statuses))
-            .ToList();
-        if (groups.Count == 0) return listings.Where(_ => false);
-
-        Expression<Func<Listing, bool>>? any = null;
-        foreach (var (ids, statuses) in groups)
-        {
-            Expression<Func<Listing, bool>> one = l => ids.Contains(l.SourceId) && statuses.Contains(l.StandardStatus);
-            any = any is null ? one : Or(any, one);
-        }
-        return listings.Where(any!);
+        return ListingVisibility.Visible(listings, tenantSources, s => asked.Where(s.DisplayableStatuses.Contains));
     }
-
-    private static Expression<Func<Listing, bool>> Or(Expression<Func<Listing, bool>> a, Expression<Func<Listing, bool>> b)
-    {
-        var parameter = a.Parameters[0];
-        var right = new ReplaceParameter(b.Parameters[0], parameter).Visit(b.Body)!;
-        return Expression.Lambda<Func<Listing, bool>>(Expression.OrElse(a.Body, right), parameter);
-    }
-
-    private sealed class ReplaceParameter(ParameterExpression from, ParameterExpression to) : ExpressionVisitor
-    {
-        protected override Expression VisitParameter(ParameterExpression node) => node == from ? to : base.VisitParameter(node);
-    }
-
     private static IQueryable<Listing> Apply(IQueryable<Listing> l, SearchQuery q)
     {
         if (!string.IsNullOrWhiteSpace(q.Q))

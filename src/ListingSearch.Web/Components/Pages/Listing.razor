@@ -1,0 +1,174 @@
+@page "/listing/{ListingId}"
+@page "/listing/{ListingId}/{Slug}"
+@inject TenantAccessor Accessor
+@inject TenantUrls Urls
+@inject ListingDetailService Details
+
+@if (Accessor.Current?.Tenant is { } tenant)
+{
+    @* A listing the tenant may not show answers 404; the status-code pages middleware then renders the branded not-found page. *@
+    @if (_listing is { } l)
+    {
+        <PageTitle>@TitleText(l) · @tenant.Name</PageTitle>
+        <HeadContent>
+            <link rel="canonical" href="@Urls.CanonicalListing(l.ListingId)" />
+            <script type="module" src="@Assets["js/gallery.js"]"></script>
+            <meta property="og:type" content="website" />
+            <meta property="og:site_name" content="@tenant.Name" />
+            <meta property="og:title" content="@(TitleText(l) + " · " + ListingText.Price(l.Price))" />
+            <meta property="og:description" content="@Description(l)" />
+            <meta property="og:url" content="@Urls.CanonicalListing(l.ListingId)" />
+            @if (l.Photos.Count > 0)
+            {
+                <meta property="og:image" content="@Urls.Absolute(l.Photos[0].Url)" />
+            }
+        </HeadContent>
+        <article class="container listing">
+            <p class="listing__back"><a href="@_back">&larr; Back to results</a></p>
+            <header class="listing__header">
+                <h1 class="listing__title">@(l.AddressWithheld ? "Address withheld" : l.Street ?? "Listing " + l.ListingId)</h1>
+                @if (l.CityLine is { } cityLine)
+                {
+                    <p class="listing__city">@cityLine</p>
+                }
+                <p class="listing__price">@ListingText.Price(l.Price) <span class="@(l.Status.Equals("Active", StringComparison.OrdinalIgnoreCase) ? "badge badge--active" : "badge")">@l.Status</span></p>
+                <p class="listing__mls muted">MLS # @l.ListingId</p>
+            </header>
+
+            <Gallery Photos="l.Photos" />
+
+            @if (Facts(l).Count > 0)
+            {
+                <ul class="key-facts" aria-label="Key facts">
+                    @foreach (var (value, label) in Facts(l))
+                    {
+                        <li class="key-facts__item"><span class="key-facts__value">@value</span> <span class="key-facts__label">@label</span></li>
+                    }
+                </ul>
+            }
+
+            @if (l.Tags.Count > 0)
+            {
+                <ul class="tags" aria-label="Features">
+                    @foreach (var tag in l.Tags)
+                    {
+                        <li class="tag">@tag</li>
+                    }
+                </ul>
+            }
+
+            @if (l.Remarks is { } remarks)
+            {
+                <section class="listing__section" aria-labelledby="remarks-heading">
+                    <h2 id="remarks-heading">About this home</h2>
+                    <p class="listing__remarks">@remarks</p>
+                </section>
+            }
+
+            @if (l.OpenHouses.Count > 0)
+            {
+                <section class="listing__section" aria-labelledby="open-houses-heading">
+                    <h2 id="open-houses-heading">Open houses</h2>
+                    <ul class="open-houses">
+                        @foreach (var oh in l.OpenHouses)
+                        {
+                            <li class="open-houses__item">
+                                <span class="open-houses__when">@ListingText.When(oh.StartUtc, oh.EndUtc)</span>
+                                @if (!string.IsNullOrWhiteSpace(oh.Remarks))
+                                {
+                                    <span class="muted"> · @oh.Remarks</span>
+                                }
+                            </li>
+                        }
+                    </ul>
+                </section>
+            }
+
+            @foreach (var section in l.Sections.Where(s => s.Items.Count > 0))
+            {
+                <section class="listing__section">
+                    <h2>@section.Title</h2>
+                    <dl class="detail-list">
+                        @foreach (var item in section.Items)
+                        {
+                            <div class="detail-list__row"><dt>@item.Label</dt><dd>@item.Value</dd></div>
+                        }
+                    </dl>
+                </section>
+            }
+
+            <section class="listing__section" aria-labelledby="location-heading">
+                <h2 id="location-heading">Location</h2>
+                @if (l.AddressWithheld)
+                {
+                    <p>The address for this listing is withheld at the seller's request.</p>
+                }
+                else if (l.Latitude is { } lat && l.Longitude is { } lon)
+                {
+                    <p><a class="button button--secondary" href="@ListingText.MapLink(lat, lon)" rel="noopener noreferrer">View on map</a></p>
+                }
+                else
+                {
+                    <p class="muted">No map location is available for this listing.</p>
+                }
+            </section>
+        </article>
+    }
+}
+else
+{
+    <div class="container">
+        <h1>Listing search</h1>
+        <p>This is the platform address. Open a brokerage's search site from that brokerage's own link.</p>
+    </div>
+}
+
+@code {
+    [Parameter] public string ListingId { get; set; } = "";
+    [Parameter] public string? Slug { get; set; }
+    [CascadingParameter] private HttpContext? HttpContext { get; set; }
+
+    private ListingDetailModel? _listing;
+    private string _back = "/search";
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Accessor.Current?.Tenant is null) return;
+        _listing = await Details.GetAsync(ListingId);
+        _back = BackHref();
+        if (_listing is null && HttpContext is not null) HttpContext.Response.StatusCode = StatusCodes.Status404NotFound;
+    }
+
+    /// <summary>The visitor's own search when they came from one on this site (re-serialized, so nothing foreign can pass through), else the default search.</summary>
+    private string BackHref()
+    {
+        var referer = HttpContext?.Request.Headers.Referer.ToString();
+        if (Uri.TryCreate(referer, UriKind.Absolute, out var uri)
+            && string.Equals(uri.Authority, HttpContext!.Request.Host.Value, StringComparison.OrdinalIgnoreCase)
+            && uri.AbsolutePath == "/search")
+        {
+            return Urls.Search(SearchQuery.Parse(uri.Query));
+        }
+        return Urls.Search(new SearchQuery());
+    }
+
+    private static string TitleText(ListingDetailModel l) => l.AddressWithheld ? "Address withheld" + (l.City is null ? "" : ", " + l.City) : l.Street is null ? "Listing " + l.ListingId : l.Street + (l.City is null ? "" : ", " + l.City);
+
+    private static string Description(ListingDetailModel l)
+    {
+        if (l.Remarks is { } remarks) return remarks.Length <= 200 ? remarks : remarks[..200].TrimEnd() + "…";
+        var parts = Facts(l).Select(f => f.Value + " " + f.Label);
+        return string.Join(", ", parts) + (l.CityLine is null ? "" : " in " + l.CityLine);
+    }
+
+    private static List<(string Value, string Label)> Facts(ListingDetailModel l)
+    {
+        var facts = new List<(string, string)>();
+        if (l.Beds is { } beds) facts.Add((beds.ToString(), beds == 1 ? "bedroom" : "bedrooms"));
+        if (l.Baths is { } baths) facts.Add((ListingText.Baths(baths), baths == 1 ? "bathroom" : "bathrooms"));
+        if (l.Sqft is { } sqft) facts.Add((ListingText.Number(sqft), "sq ft"));
+        if (l.LotAcres is { } acres) facts.Add((ListingText.Acres(acres), "acres"));
+        if (l.YearBuilt is { } year) facts.Add((year.ToString(), "built"));
+        return facts;
+    }
+}

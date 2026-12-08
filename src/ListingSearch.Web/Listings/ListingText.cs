@@ -25,4 +25,35 @@ public static class ListingText
         var line = string.Join(", ", new[] { city, region }.Where(s => !string.IsNullOrWhiteSpace(s)));
         return line.Length == 0 ? null : line;
     }
+
+    private static readonly TimeZoneInfo Central = FindCentral();
+
+    private static TimeZoneInfo FindCentral()
+    {
+        foreach (var id in new[] { "America/Chicago", "Central Standard Time" })
+        {
+            try { return TimeZoneInfo.FindSystemTimeZoneById(id); }
+            catch (TimeZoneNotFoundException) { }
+            catch (InvalidTimeZoneException) { }
+        }
+        return TimeZoneInfo.Utc;
+    }
+
+    /// <summary>An open house as visitors read it, in Central time: "Saturday, Dec 12, 11:00 AM to 1:00 PM".</summary>
+    public static string When(DateTime startUtc, DateTime endUtc)
+    {
+        var start = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(startUtc, DateTimeKind.Utc), Central);
+        var end = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(endUtc, DateTimeKind.Utc), Central);
+        var day = start.ToString("dddd, MMM d", Us);
+        var times = start.ToString("h:mm tt", Us) + " to " + end.ToString("h:mm tt", Us);
+        return start.Date == end.Date ? $"{day}, {times}" : $"{day} {start.ToString("h:mm tt", Us)} to {end.ToString("dddd, MMM d", Us)} {end.ToString("h:mm tt", Us)}";
+    }
+
+    /// <summary>The OpenStreetMap link for a point; coordinates are formatted with a point whatever the server's culture.</summary>
+    public static string MapLink(double latitude, double longitude)
+    {
+        var lat = latitude.ToString("0.#####", CultureInfo.InvariantCulture);
+        var lon = longitude.ToString("0.#####", CultureInfo.InvariantCulture);
+        return $"https://www.openstreetmap.org/?mlat={lat}&mlon={lon}#map=16/{lat}/{lon}";
+    }
 }
