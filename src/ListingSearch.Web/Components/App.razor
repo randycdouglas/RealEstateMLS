@@ -1,5 +1,6 @@
 @inject TenantAccessor Accessor
 @inject TenantUrls Urls
+@inject IndexingPolicy Indexing
 <!DOCTYPE html>
 <html lang="en">
 
@@ -11,6 +12,10 @@
     @if (Accessor.Current?.Tenant is { } tenant)
     {
         <link rel="stylesheet" href="@Urls.Path("/theme.css", [new("v", ThemeCss.Build(tenant.Brand, tenant.FontPair).Version)])" />
+    }
+    @if (!Indexing.IsIndexable(Accessor.Current))
+    {
+        <meta name="robots" content="noindex, nofollow" />
     }
     <HeadOutlet />
 </head>

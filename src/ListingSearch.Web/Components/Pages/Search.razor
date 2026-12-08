@@ -1,0 +1,107 @@
+@page "/search"
+@inject TenantAccessor Accessor
+@inject TenantUrls Urls
+@inject TenantSources Sources
+@inject ListingSearchService SearchService
+
+@if (Accessor.Current?.Tenant is { } tenant)
+{
+    <PageTitle>Homes for sale · @tenant.Name</PageTitle>
+    <HeadContent>
+        <link rel="canonical" href="@Urls.CanonicalSearch(_effective)" />
+        @if (_result is { Page: > 1 } previous)
+        {
+            <link rel="prev" href="@Urls.CanonicalSearch(_effective with { Page = previous.Page - 1 })" />
+        }
+        @if (_result is { } next && next.Page < next.Pages)
+        {
+            <link rel="next" href="@Urls.CanonicalSearch(_effective with { Page = next.Page + 1 })" />
+        }
+    </HeadContent>
+    <div class="container">
+        <h1>Homes for sale</h1>
+        @if (_result is null or { State: SearchState.SettingUp })
+        {
+            <p class="setting-up">Listings are being set up.</p>
+        }
+        else
+        {
+            <SearchFilterBar Query="_effective" Cities="_cities" />
+            <div class="results-bar">
+                <p class="results-count" role="status">@CountText(_result)</p>
+                <p class="view-toggle">
+                    <span class="visually-hidden">Layout:</span>
+                    <a class="view-toggle__link" href="@Urls.Search(_effective with { View = "list", Page = 1 })" aria-current="@(_effective.View != "grid" ? "true" : null)">List</a>
+                    <a class="view-toggle__link" href="@Urls.Search(_effective with { View = "grid", Page = 1 })" aria-current="@(_effective.View == "grid" ? "true" : null)">Grid</a>
+                </p>
+            </div>
+            @if (_result.Items.Count == 0)
+            {
+                <div class="empty-results">
+                    <h2>No homes match your search</h2>
+                    <p>Try fewer filters or a wider price range.</p>
+                    @if (_effective.HasFilters)
+                    {
+                        <p><a class="button" href="@Urls.Search(new SearchQuery { Sort = _effective.Sort, View = _effective.View })">Clear filters</a></p>
+                    }
+                    @if (_cities.Count > 0)
+                    {
+                        <h3>Browse by city</h3>
+                        <ul class="city-links__list">
+                            @foreach (var city in _cities)
+                            {
+                                <li><a class="city-links__link" href="@Urls.Search(new SearchQuery { City = [city.City] })">@city.City <span class="muted">(@city.Count)</span></a></li>
+                            }
+                        </ul>
+                    }
+                </div>
+            }
+            else
+            {
+                <ul class="@(_effective.View == "grid" ? "results results--grid" : "results results--list")">
+                    @foreach (var item in _result.Items)
+                    {
+                        <li class="results__item"><ListingCard Item="item" /></li>
+                    }
+                </ul>
+                @if (_result.Capped)
+                {
+                    <p class="results-cap">Only the first @ListingText.Number(_result.Reachable) of @ListingText.Number(_result.Total) matches can be shown. Refine your search to narrow them down.</p>
+                }
+                <Pager Page="_result.Page" Pages="_result.Pages" Href="@(n => Urls.Search(_effective with { Page = n }))" />
+            }
+        }
+    </div>
+}
+else
+{
+    <div class="container">
+        <h1>Listing search</h1>
+        <p>This is the platform address. Open a brokerage's search site from that brokerage's own link.</p>
+    </div>
+}
+
+@code {
+    [CascadingParameter] private HttpContext? HttpContext { get; set; }
+
+    private SearchQuery _effective = new();
+    private SearchResult? _result;
+    private IReadOnlyList<CityCount> _cities = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Accessor.Current?.Tenant is null) return;
+        var parsed = SearchQuery.Parse(HttpContext?.Request.QueryString.Value);
+        _result = await SearchService.SearchAsync(parsed);
+        // The page actually shown (an out-of-range page is clamped), so canonical and paging links agree with the content.
+        _effective = parsed with { Page = _result.Page };
+        if (_result.State == SearchState.Ready) _cities = await SearchService.CitiesAsync();
+    }
+
+    private static string CountText(SearchResult result) => result.Total switch
+    {
+        0 => "No homes",
+        1 => "1 home",
+        _ => ListingText.Number(result.Total) + " homes"
+    };
+}

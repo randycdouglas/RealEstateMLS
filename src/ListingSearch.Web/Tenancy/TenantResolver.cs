@@ -90,10 +90,11 @@ public sealed class TenantResolver(
         var logo = tenant.LogoMediaId is { } mediaId
             ? await db.MediaFiles.AsNoTracking().Where(m => m.Id == mediaId).Select(m => new TenantLogo(m.FileName, m.Width, m.Height, tenant.LogoAlt ?? tenant.Name)).FirstOrDefaultAsync(ct)
             : null;
+        var hasSample = await db.TenantSources.AsNoTracking().AnyAsync(ts => ts.TenantId == tenant.Id && ts.Source.Enabled && ts.Source.IsSample, ct);
         var brand = new BrandInput(tenant.BrandBackground, tenant.BrandText, tenant.BrandPrimary, tenant.BrandHeader, tenant.BrandFooter,
             tenant.BrandSurfaceAlt, tenant.BrandHeading, tenant.BrandMuted, tenant.BrandBorder);
         var info = new TenantInfo(tenant.Id, tenant.Key, tenant.Name, tenant.Status, tenant.ReturnHosts, tenant.ParentSiteUrl, tenant.ParentSiteName,
-            tenant.Phone, tenant.Email, tenant.Street, tenant.City, tenant.State, tenant.Postal, tenant.LicenseText, brand, tenant.FontPair, logo);
+            tenant.Phone, tenant.Email, tenant.Street, tenant.City, tenant.State, tenant.Postal, tenant.LicenseText, brand, tenant.FontPair, logo, hasSample);
         return new ResolveResult(ResolveOutcome.Tenant, new TenantContext(info, resolution, origin, carriesAccount, false));
     }
 }

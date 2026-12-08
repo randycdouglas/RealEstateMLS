@@ -24,6 +24,9 @@ builder.Services.AddSingleton<TenantResolver>();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<TenantAccessor>();
 builder.Services.AddScoped<TenantUrls>();
+builder.Services.AddScoped<TenantSources>();
+builder.Services.AddScoped<ListingSearchService>();
+builder.Services.AddSingleton<IndexingPolicy>();
 
 builder.Services.AddRazorComponents();
 builder.Services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("database");

@@ -1,0 +1,49 @@
+@if (Pages > 1)
+{
+    <nav class="pager" aria-label="Pages of results">
+        <ul class="pager__list">
+            @if (Page > 1)
+            {
+                <li><a class="pager__link" rel="prev" href="@Href(Page - 1)">Previous</a></li>
+            }
+            @foreach (var number in Numbers())
+            {
+                @if (number == 0)
+                {
+                    <li class="pager__gap" aria-hidden="true">&hellip;</li>
+                }
+                else if (number == Page)
+                {
+                    <li><a class="pager__link pager__link--current" href="@Href(number)" aria-current="page"><span class="visually-hidden">Page </span>@number</a></li>
+                }
+                else
+                {
+                    <li><a class="pager__link" href="@Href(number)"><span class="visually-hidden">Page </span>@number</a></li>
+                }
+            }
+            @if (Page < Pages)
+            {
+                <li><a class="pager__link" rel="next" href="@Href(Page + 1)">Next</a></li>
+            }
+        </ul>
+    </nav>
+}
+
+@code {
+    [Parameter] public int Page { get; set; } = 1;
+    [Parameter] public int Pages { get; set; } = 1;
+    [Parameter, EditorRequired] public Func<int, string> Href { get; set; } = null!;
+
+    /// <summary>Page numbers to show; 0 marks a gap. The first, the last and two either side of the current page.</summary>
+    private IEnumerable<int> Numbers()
+    {
+        var shown = Enumerable.Range(1, Pages).Where(n => n == 1 || n == Pages || Math.Abs(n - Page) <= 2).ToList();
+        var last = 0;
+        foreach (var n in shown)
+        {
+            if (n - last > 1) yield return 0;
+            yield return n;
+            last = n;
+        }
+    }
+}

@@ -1,0 +1,52 @@
+@inject TenantUrls Urls
+
+<article class="listing-card">
+    <div class="listing-card__photo">
+        @if (!string.IsNullOrEmpty(Item.PhotoUrl))
+        {
+            <img src="@Item.PhotoUrl" width="800" height="600" loading="lazy" alt="@PhotoAlt" />
+        }
+        else
+        {
+            <span class="listing-card__photo-empty">No photo</span>
+        }
+    </div>
+    <div class="listing-card__body">
+        <p class="listing-card__price">@ListingText.Price(Item.Price)</p>
+        <p class="listing-card__address">
+            <a class="listing-card__link" href="@Urls.Listing(Item.ListingId, Item.Slug)">@(Item.AddressWithheld ? "Address withheld" : Item.Street ?? "Address not available")</a>
+            @if (Item.CityLine is { } cityLine)
+            {
+                <span class="listing-card__city">@cityLine</span>
+            }
+        </p>
+        @if (Facts().Count > 0)
+        {
+            <ul class="listing-card__facts">
+                @foreach (var fact in Facts())
+                {
+                    <li>@fact</li>
+                }
+            </ul>
+        }
+        <p class="listing-card__status"><span class="@StatusClass">@Item.Status</span></p>
+    </div>
+</article>
+
+@code {
+    [Parameter, EditorRequired] public ListingCardModel Item { get; set; } = null!;
+
+    private string PhotoAlt => Item.AddressWithheld || Item.Street is null ? "Photo of listing " + Item.ListingId : "Photo of " + Item.Street;
+
+    private string StatusClass => Item.Status.Equals("Active", StringComparison.OrdinalIgnoreCase) ? "badge badge--active" : "badge";
+
+    private List<string> Facts()
+    {
+        var facts = new List<string>();
+        if (Item.Beds is { } beds) facts.Add($"{beds} bd");
+        if (Item.Baths is { } baths) facts.Add($"{ListingText.Baths(baths)} ba");
+        if (Item.Sqft is { } sqft) facts.Add($"{ListingText.Number(sqft)} sq ft");
+        if (facts.Count == 0 && Item.LotAcres is { } acres) facts.Add($"{ListingText.Acres(acres)} acres");
+        return facts;
+    }
+}

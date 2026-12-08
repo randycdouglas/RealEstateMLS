@@ -1,0 +1,122 @@
+@inject TenantUrls Urls
+
+<form class="filter-bar" method="get" action="@Urls.FormAction("/search")" role="search" aria-label="Search homes">
+    @if (Urls.AccountKey is { } account)
+    {
+        <input type="hidden" name="account" value="@account" />
+    }
+    @foreach (var (name, value) in SearchFilters.HiddenFields(Query))
+    {
+        <input type="hidden" name="@name" value="@value" />
+    }
+    <div class="filter-bar__grid">
+        <div class="field filter-bar__q">
+            <label for="filter-q">City, ZIP, address or MLS number</label>
+            <input id="filter-q" name="q" type="search" value="@Query.Q" autocomplete="off" />
+        </div>
+        @if (!Compact)
+        {
+            @if (SearchFilters.CityInBar(Query) && CityOptions().Count > 0)
+            {
+                <div class="field">
+                    <label for="filter-city">City</label>
+                    <select id="filter-city" name="city">
+                        <option value="">Any city</option>
+                        @foreach (var city in CityOptions())
+                        {
+                            <option value="@city" selected="@(Query.City.Count == 1 && string.Equals(Query.City[0], city, StringComparison.OrdinalIgnoreCase))">@city</option>
+                        }
+                    </select>
+                </div>
+            }
+            <div class="field">
+                <label for="filter-min-price">Min price</label>
+                <input id="filter-min-price" name="minPrice" type="number" inputmode="numeric" min="0" step="1" value="@Query.MinPrice" />
+            </div>
+            <div class="field">
+                <label for="filter-max-price">Max price</label>
+                <input id="filter-max-price" name="maxPrice" type="number" inputmode="numeric" min="0" step="1" value="@Query.MaxPrice" />
+            </div>
+            <div class="field">
+                <label for="filter-beds">Bedrooms</label>
+                <select id="filter-beds" name="beds">
+                    <option value="">Any</option>
+                    @foreach (var n in WithCurrent(new[] { 1, 2, 3, 4, 5 }, Query.Beds))
+                    {
+                        <option value="@n" selected="@(Query.Beds == n)">@n+</option>
+                    }
+                </select>
+            </div>
+            <div class="field">
+                <label for="filter-baths">Bathrooms</label>
+                <select id="filter-baths" name="baths">
+                    <option value="">Any</option>
+                    @foreach (var n in WithCurrent(new[] { 1m, 1.5m, 2m, 3m, 4m }, Query.Baths))
+                    {
+                        <option value="@ListingText.Baths(n)" selected="@(Query.Baths == n)">@(ListingText.Baths(n))+</option>
+                    }
+                </select>
+            </div>
+            @if (SearchFilters.TypeInBar(Query))
+            {
+                <div class="field">
+                    <label for="filter-type">Property type</label>
+                    <select id="filter-type" name="type">
+                        <option value="">Any type</option>
+                        @foreach (var (value, label) in SearchFilters.TypeLabels)
+                        {
+                            <option value="@value" selected="@(Query.Type.Count == 1 && Query.Type[0] == value)">@label</option>
+                        }
+                    </select>
+                </div>
+            }
+            <div class="field">
+                <label for="filter-sort">Sort by</label>
+                <select id="filter-sort" name="sort">
+                    @foreach (var (value, label) in SearchFilters.SortLabels)
+                    {
+                        <option value="@value" selected="@(Query.Sort == value)">@label</option>
+                    }
+                </select>
+            </div>
+        }
+    </div>
+    <div class="actions">
+        <button class="button" type="submit">Search</button>
+        @if (!Compact && Query.HasFilters)
+        {
+            <a class="button button--secondary" href="@Urls.Search(new SearchQuery { Sort = Query.Sort, View = Query.View })">Clear filters</a>
+        }
+    </div>
+    @if (!Compact && SearchFilters.Chips(Query) is { Count: > 0 } chips)
+    {
+        <ul class="chips" aria-label="Other active filters">
+            @foreach (var chip in chips)
+            {
+                <li class="chip">@chip.Label <a class="chip__remove" href="@Urls.Search(chip.Cleared)"><span aria-hidden="true">&times;</span><span class="visually-hidden">Remove filter: @chip.Label</span></a></li>
+            }
+        </ul>
+    }
+</form>
+
+@code {
+    [Parameter, EditorRequired] public SearchQuery Query { get; set; } = null!;
+    [Parameter] public IReadOnlyList<CityCount> Cities { get; set; } = [];
+    /// <summary>Only the text box and the button (the home page).</summary>
+    [Parameter] public bool Compact { get; set; }
+
+    private List<string> CityOptions()
+    {
+        var names = Cities.Select(c => c.City).ToList();
+        if (Query.City.Count == 1 && !names.Contains(Query.City[0], StringComparer.OrdinalIgnoreCase)) names.Add(Query.City[0]);
+        return names;
+    }
+
+    /// <summary>The usual choices plus the current value when it is not one of them, so applying the form never changes a filter silently.</summary>
+    private static IEnumerable<T> WithCurrent<T>(IEnumerable<T> usual, T? current) where T : struct, IComparable<T>
+    {
+        var all = usual.ToList();
+        if (current is { } c && !all.Contains(c)) { all.Add(c); all.Sort(); }
+        return all;
+    }
+}

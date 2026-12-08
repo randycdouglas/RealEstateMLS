@@ -11,7 +11,7 @@ public class HomeTests(SearchFactory factory) : IClassFixture<SearchFactory>
         var response = await client.GetAsync("/");
         Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
         var doc = new HtmlParser().ParseDocument(await response.Content.ReadAsStringAsync());
-        Assert.Equal("Beautiful Day Realty", doc.QuerySelector("h1")?.TextContent);
+        Assert.Equal("Search homes for sale · Beautiful Day Realty", doc.QuerySelector("title")?.TextContent);
         Assert.Contains("Listings are being set up.", doc.Body!.TextContent);
         Assert.DoesNotContain("URL contract version", doc.Body.TextContent);
     }

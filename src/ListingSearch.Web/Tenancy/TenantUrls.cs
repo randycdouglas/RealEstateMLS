@@ -1,4 +1,5 @@
 using System.Text;
+using ListingSearch.Contract;
 
 namespace ListingSearch.Web.Tenancy;
 
@@ -20,6 +21,25 @@ public sealed class TenantUrls(TenantAccessor accessor)
     public string? AccountKey => Ctx?.AccountKey;
 
     public string Home() => Path("/");
+
+    /// <summary>The action of a GET form. A browser replaces the action's query string with the form fields, so the account key travels as a hidden field instead (<see cref="AccountKey"/>).</summary>
+    public string FormAction(string path) => path;
+
+    /// <summary>An internal link to a search or preset page in the canonical serialization of the query, carrying the account key when the tenant was chosen by query.</summary>
+    public string Search(SearchQuery query, string path = "/search") =>
+        (query with { Account = AccountKey, ReturnUrl = null }).ToRelativeUrl(path);
+
+    /// <summary>The canonical absolute URL of a search page on the tenant's canonical origin.</summary>
+    public string CanonicalSearch(SearchQuery query, string path = "/search")
+    {
+        var c = Ctx;
+        var account = c is { CanonicalCarriesAccount: true, Tenant: not null } ? c.Tenant.Key : null;
+        return (c?.CanonicalOrigin ?? "") + (query with { Account = account, ReturnUrl = null }).ToRelativeUrl(path);
+    }
+
+    /// <summary>A listing detail link: <c>/listing/{mls number}</c>, with the decorative address slug when there is one.</summary>
+    public string Listing(string listingId, string? slug = null) =>
+        Path("/listing/" + Uri.EscapeDataString(listingId) + (string.IsNullOrEmpty(slug) ? "" : "/" + Uri.EscapeDataString(slug)));
 
     /// <summary>A stored media file. Media names are random and tenant-independent (/media answers on any host), so no account key is added.</summary>
     public string Media(string fileName) => "/media/" + fileName;

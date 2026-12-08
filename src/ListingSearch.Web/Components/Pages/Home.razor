@@ -1,17 +1,38 @@
 @page "/"
 @inject TenantAccessor Accessor
 @inject TenantUrls Urls
+@inject TenantSources Sources
+@inject ListingSearchService Search
 @inject IConfiguration Config
 
 @if (Accessor.Current?.Tenant is { } tenant)
 {
-    <PageTitle>@tenant.Name</PageTitle>
+    <PageTitle>Search homes for sale · @tenant.Name</PageTitle>
     <HeadContent>
         <link rel="canonical" href="@Urls.Canonical("/")" />
     </HeadContent>
     <div class="container">
-        <h1>@tenant.Name</h1>
-        <p>Listings are being set up.</p>
+        <h1>Search homes for sale</h1>
+        @if (!_ready)
+        {
+            <p class="setting-up">Listings are being set up.</p>
+        }
+        else
+        {
+            <SearchFilterBar Query="_query" Compact="true" />
+            @if (_cities.Count > 0)
+            {
+                <section class="city-links" aria-labelledby="city-links-heading">
+                    <h2 id="city-links-heading">Browse by city</h2>
+                    <ul class="city-links__list">
+                        @foreach (var city in _cities)
+                        {
+                            <li><a class="city-links__link" href="@Urls.Search(new SearchQuery { City = [city.City] })">@city.City <span class="muted">(@city.Count)</span></a></li>
+                        }
+                    </ul>
+                </section>
+            }
+        }
     </div>
 }
 else
@@ -22,4 +43,17 @@ else
         <h1>@(string.IsNullOrWhiteSpace(platformName) ? "Listing search" : platformName)</h1>
         <p>This is the platform address. Open a brokerage's search site from that brokerage's own link.</p>
     </div>
+}
+
+@code {
+    private readonly SearchQuery _query = new();
+    private bool _ready;
+    private IReadOnlyList<CityCount> _cities = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Accessor.Current?.Tenant is null) return;
+        _ready = await Sources.IsReadyAsync();
+        if (_ready) _cities = await Search.CitiesAsync();
+    }
 }

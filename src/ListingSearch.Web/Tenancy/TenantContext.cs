@@ -5,11 +5,14 @@ namespace ListingSearch.Web.Tenancy;
 
 public enum Resolution { Domain, Query, Default }
 
-/// <summary>The tenant fields pages need, copied out of the entity so nothing holds a tracked row.</summary>
+/// <summary>
+/// The tenant fields pages need, copied out of the entity so nothing holds a tracked row. <see cref="HasSampleSource"/> is decided here, before any page renders,
+/// because it drives the banner and the robots meta on every page, including the status-code re-execution of the not-found page.
+/// </summary>
 public sealed record TenantInfo(
     int Id, string Key, string Name, TenantStatus Status, string ReturnHosts, string? ParentSiteUrl, string? ParentSiteName,
     string? Phone, string? Email, string? Street, string? City, string? State, string? Postal, string? LicenseText,
-    BrandInput Brand, string? FontPair, TenantLogo? Logo);
+    BrandInput Brand, string? FontPair, TenantLogo? Logo, bool HasSampleSource);
 
 /// <summary>The tenant's logo as the layout needs it: the stored media name, its intrinsic size and its alt text.</summary>
 public sealed record TenantLogo(string FileName, int Width, int Height, string Alt);

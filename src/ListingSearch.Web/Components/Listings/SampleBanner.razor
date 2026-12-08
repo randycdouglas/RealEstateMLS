@@ -1,0 +1,11 @@
+@if (Show)
+{
+    <div class="sample-banner" role="note">
+        <div class="container">Sample data. These are not real listings.</div>
+    </div>
+}
+
+@code {
+    /// <summary>True when the tenant subscribes to a source that holds sample data.</summary>
+    [Parameter] public bool Show { get; set; }
+}

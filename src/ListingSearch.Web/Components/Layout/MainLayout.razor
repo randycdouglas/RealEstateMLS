@@ -6,6 +6,7 @@
 @if (Accessor.Current?.Tenant is { } tenant)
 {
     <a class="skip-link" href="#main">Skip to main content</a>
+    <SampleBanner Show="tenant.HasSampleSource" />
     <header class="site-header">
         <div class="container site-header__inner">
             <a class="brand" href="@Urls.Home()">@Mark(tenant, "brand-name")</a>

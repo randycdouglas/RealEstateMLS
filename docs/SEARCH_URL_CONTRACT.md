@@ -1,6 +1,6 @@
 # Listing search public URL contract
 
-**Contract version: 1** · Status: draft until slice L3 ships, then frozen · Canonical copy: `RealEstateMLS/docs/SEARCH_URL_CONTRACT.md`
+**Contract version: 1** · Status: frozen (slice L3 shipped; changes only as section 1 allows) · Canonical copy: `RealEstateMLS/docs/SEARCH_URL_CONTRACT.md`
 
 This is the complete, public interface of the listing search service. A brokerage website attaches to the service by building links that follow this document, and by nothing else: no API, no script, no iframe, no shared code. Any website in any technology can be a client; a static HTML form is enough.
 
@@ -107,4 +107,4 @@ Base URL `https://search.example.com` unless stated. A client's link builder mus
 
 | Version | Date | Change |
 | --- | --- | --- |
-| 1 (draft) | 2026-12-08 | First publication, extracted from `LISTING_SEARCH_DESIGN.md` section 4 |
+| 1 | 2026-12-08 | First publication, extracted from `LISTING_SEARCH_DESIGN.md` section 4. Frozen when slice L3 shipped `SearchQuery` and its vector tests. Limits the service clamps to (it did not name them before): price 0 to 1,000,000,000; bedrooms and bathrooms 0 to 20; square feet 0 to 100,000; lot 0 to 100,000 acres; year 1700 to 2100; stories 0 to 10; garage 0 to 10; days 1 to 3,650; page 1 to 10,000; text values 200 characters, lists 20 items of 100 characters. A query string also accepts `+` for a space (HTML forms send it); the canonical form never emits it |

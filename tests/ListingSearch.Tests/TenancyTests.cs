@@ -24,7 +24,7 @@ public class TenancyTests(SearchFactory factory) : IClassFixture<SearchFactory>
         await factory.AddTenantAsync("acme", "Acme Realty", TenantStatus.Active, "acme.test");
         var client = factory.ClientFor("acme.test", SearchFactory.Deployed());
         var doc = Parse(await client.GetStringAsync("/?account=demo"));
-        Assert.Equal("Acme Realty", doc.QuerySelector("h1")?.TextContent);
+        Assert.Equal("Search homes for sale · Acme Realty", doc.QuerySelector("title")?.TextContent);
         Assert.Equal("Acme Realty", doc.QuerySelector(".site-header .brand")?.TextContent);
     }
 
@@ -50,7 +50,7 @@ public class TenancyTests(SearchFactory factory) : IClassFixture<SearchFactory>
         var response = await client.GetAsync("/?account=viaquery");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var doc = Parse(await response.Content.ReadAsStringAsync());
-        Assert.Equal("Via Query Realty", doc.QuerySelector("h1")?.TextContent);
+        Assert.Equal("Search homes for sale · Via Query Realty", doc.QuerySelector("title")?.TextContent);
         var links = doc.QuerySelectorAll("a[href^='/']").Select(a => a.GetAttribute("href")).ToList();
         Assert.NotEmpty(links);
         Assert.All(links, href => Assert.Contains("account=viaquery", href));
@@ -139,7 +139,7 @@ public class TenancyTests(SearchFactory factory) : IClassFixture<SearchFactory>
         var client = factory.ClientFor("pathmode.test", SearchFactory.Deployed(adminHost: "pathmode.test"));
         var response = await client.GetAsync("/");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal("Path Mode Realty", Parse(await response.Content.ReadAsStringAsync()).QuerySelector("h1")?.TextContent);
+        Assert.Equal("Search homes for sale · Path Mode Realty", Parse(await response.Content.ReadAsStringAsync()).QuerySelector("title")?.TextContent);
     }
 
     [Fact]
@@ -204,6 +204,6 @@ public class TenancyTests(SearchFactory factory) : IClassFixture<SearchFactory>
     public async Task Development_serves_the_demo_tenant_through_the_query_on_localhost()
     {
         var doc = Parse(await factory.CreateClient().GetStringAsync("/?account=demo"));
-        Assert.Equal("Demo Realty", doc.QuerySelector("h1")?.TextContent);
+        Assert.Equal("Search homes for sale · Demo Realty", doc.QuerySelector("title")?.TextContent);
     }
 }
