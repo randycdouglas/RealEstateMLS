@@ -45,6 +45,33 @@ public class GuardTests
     }
 
     [Fact]
+    public void No_tracked_settings_file_holds_a_feed_access_token()
+    {
+        var token = new Regex("\"AccessToken\"\\s*:\\s*\"[^\"]+\"", RegexOptions.IgnoreCase);
+        foreach (var file in SourceFiles("appsettings*.json"))
+            Assert.False(token.IsMatch(File.ReadAllText(file)), $"{file}: non-empty AccessToken");
+    }
+
+    [Fact]
+    public void Production_settings_hold_no_placeholder_password_or_development_switch()
+    {
+        var text = File.ReadAllText(Path.Combine(RepoRoot.Path, "src", "ListingSearch.Web", "appsettings.Production.json"));
+        foreach (var bad in new[] { "REPLACE", "Password", "AllowAccountQuery", "SITE_ID_NOT_SET" })
+            Assert.DoesNotContain(bad, text, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("\"search-admin.beautifuldayrealty.com\"", text);
+    }
+
+    [Fact]
+    public void The_publish_profile_never_saves_the_password()
+    {
+        var profile = Directory.EnumerateFiles(Path.Combine(RepoRoot.Path, "src", "ListingSearch.Web", "Properties", "PublishProfiles"), "*.pubxml").Single();
+        var text = File.ReadAllText(profile);
+        Assert.Contains("<_SavePWD>false</_SavePWD>", text);
+        Assert.DoesNotContain("<Password", text, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("SITE_ID_NOT_SET", text);
+    }
+
+    [Fact]
     public void Migrate_is_called_only_inside_the_Development_branch_of_Program()
     {
         var call = new Regex(@"\.Migrate(Async)?\(");

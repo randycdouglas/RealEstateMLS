@@ -15,7 +15,7 @@ Docs in this repository:
 | `SEARCH_URL_CONTRACT.md` | The versioned public link contract; the canonical copy lives here |
 | `BUILD_SLICES.md` | Build order and acceptance criteria |
 | `DESIGN_DECISIONS.md` | Decisions taken after the first design, with reasons and rejected options; the list of things that need the owner |
-| `DEPLOYMENT_RUNBOOK.md` | How the service is put on the production host. A skeleton until slice D1 fills it in |
+| `DEPLOYMENT_RUNBOOK.md` | How the service is put on the production host. Completed by slice D1 |
 
 Working agreement: design comes from Fable (these docs), implementation from Sonnet, one slice at a time from `BUILD_SLICES.md`. A slice that needs a design decision not written here stops and asks; it does not invent one.
 

@@ -20,6 +20,8 @@ public static class InternalEndpoints
 
     public static void MapInternalEndpoints(this WebApplication app)
     {
+        app.MapDiagnostics();
+
         app.MapPost("/internal/run/sync", async (HttpContext ctx, ListingSyncService sync) =>
         {
             if (!HasValidToken(ctx)) return Results.NotFound();

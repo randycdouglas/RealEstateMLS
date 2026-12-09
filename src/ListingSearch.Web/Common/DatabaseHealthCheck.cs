@@ -4,6 +4,8 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 namespace ListingSearch.Web.Common;
 
+// Origin: adapted from BeautifulDayRealty src/BeautifulDay.Web/Common/DatabaseHealthCheck.cs at commit 342e38c (a five second timeout added). Owned here.
+
 /// <summary>Healthy only when the database answers. Hand-written; no health-check package.</summary>
 public sealed class DatabaseHealthCheck(IDbContextFactory<SearchDbContext> factory) : IHealthCheck
 {

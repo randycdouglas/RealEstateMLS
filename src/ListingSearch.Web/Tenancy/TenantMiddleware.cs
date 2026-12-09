@@ -20,6 +20,17 @@ public sealed class TenantMiddleware(RequestDelegate next, TenantResolver resolv
             return;
         }
 
+        // /robots.txt answers on every host, the admin-only host included; the tenant (if the host has one) decides what it says.
+        if (path == "/robots.txt")
+        {
+            var robotsHost = ctx.Request.Host.Host.ToLowerInvariant();
+            var robotsOrigin = $"{ctx.Request.Scheme}://{ctx.Request.Host}";
+            var robots = await resolver.ResolveAsync(robotsHost, "/robots.txt", ctx.Request.Query["account"].FirstOrDefault(), robotsOrigin, ctx.RequestAborted);
+            ctx.Items[TenantContext.ItemKey] = robots.Outcome == ResolveOutcome.Tenant ? robots.Context! : TenantContext.None;
+            await next(ctx);
+            return;
+        }
+
         // 1. Framework paths, real static files, health, internal and media answer on any host with no tenant.
         if (IsSkipped(ctx))
         {

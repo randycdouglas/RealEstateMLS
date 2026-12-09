@@ -1,6 +1,6 @@
 # Deployment runbook: listing search (monsterasp.net, Windows/IIS)
 
-**Status: skeleton.** Written 2026-12-08 before any code exists. Slice D1 (`BUILD_SLICES.md`) completes it; lines marked **(D1 fills in)** depend on what that slice builds, and lines marked **(verify)** depend on the monsterasp panel and can only be confirmed on the first deploy. Do not deploy from this document until D1 has been built and has replaced this status line.
+**Status: completed by slice D1 (2026-12-09).** The application, scripts and publish profile it describes are built and tested; the site id is known (`site116128`). Lines marked **(verify)** depend on the monsterasp panel and can only be confirmed on the first deploy. Nothing is deployed until the owner approves.
 
 Target:
 
@@ -8,7 +8,7 @@ Target:
 | --- | --- |
 | `https://search.beautifuldayrealty.com` | The first tenant's search site (tenant `beautifulday`). Behind Cloudflare, proxied, SSL mode Full (strict) |
 | `https://search-admin.beautifuldayrealty.com/admin` | Admin, from slice L10. A second binding on the **same** site (decision H-2). Before L10 it answers a plain 404 |
-| `https://siteNNNNNN.siteasp.net/?account=beautifulday` | The host's own test address, reached directly (not through Cloudflare), for checking a deploy. Never indexable |
+| `https://site116128.siteasp.net/?account=beautifulday` | The host's own test address, reached directly (not through Cloudflare), for checking a deploy. Never indexable |
 
 Database: a second monsterasp MSSQL database (`db86xxx`), reachable only from the hosted site. This is a different site and a different database from the brokerage website (`www.beautifuldayrealty.com`, `site115684`, `db86170`), which has its own runbook in its own repository. Nothing here touches them.
 
@@ -32,7 +32,7 @@ Modelled on the brokerage site's runbook, which was exercised on this host on 20
 1. In the monsterasp panel create the website in a free **subdomain** slot for `search.beautifuldayrealty.com`. **(verify)** the panel's wording and whether the slot asks for the name at creation.
 2. Runtime **.NET 10**, in-process hosting; datacenter **USA**. **(verify)**; if .NET 10 is not offered, stop and tell the architect.
 3. Note the site id (`siteNNNNNN`), the Web Deploy host and user. Record them in the appendix (they are not secrets; the Web Deploy password is).
-4. Give the site id to the implementer for two small tracked changes: the publish profile's three `SITE_ID_NOT_SET` values, and `Tenancy:PlatformHosts` = `["siteNNNNNN.siteasp.net"]` in `appsettings.Production.json`.
+4. Done in D1: the site id `site116128` is in the publish profile (`MSDeployServiceURL`, `DeployIisAppPath`, `UserName`) and `Tenancy:PlatformHosts` is `["site116128.siteasp.net"]` in `appsettings.Production.json`.
 
 ### 1.2 Bindings
 
@@ -45,7 +45,7 @@ What each host serves (from D1):
 | --- | --- |
 | `search.beautifuldayrealty.com` | The tenant's search site. `/admin` and `/account` are 404 here (unless path mode) |
 | `search-admin.beautifuldayrealty.com` | Before L10: plain 404 `Not found` for everything except `/healthz` and `/robots.txt`. From L10: `/` → `/admin` → sign-in |
-| `siteNNNNNN.siteasp.net` | Platform host: `/` is the platform page; `/?account=beautifulday` is the tenant site with canonical links pointing at `search.beautifuldayrealty.com` |
+| `site116128.siteasp.net` | Platform host: `/` is the platform page; `/?account=beautifulday` is the tenant site with canonical links pointing at `search.beautifuldayrealty.com` |
 | anything else, the bare IP address | plain 404 |
 
 ### 1.3 DNS (Cloudflare; the zone already exists for the brokerage site)
@@ -72,7 +72,7 @@ If the site loops on redirects: add `"Security": { "HttpsRedirect": false, "Hsts
 
 1. Create the second MSSQL database. Note server, database name and login in the appendix; check the plan's size limit **(verify)** and record it (it matters when the real feed arrives).
 2. It is reachable only from the hosted site. Do not run `dotnet ef database update` from a PC.
-3. Create `appsettings.Local.json` **on the server**, in the site root next to `ListingSearch.Web.dll`:
+3. Create `appsettings.Local.json` **on the server** (a ready-to-fill copy is `.local/appsettings.Local.template.json` on the build PC; it is git-ignored, and the password and token in it are placeholders you replace), in the site root next to `ListingSearch.Web.dll`:
 
 ```json
 {
@@ -89,11 +89,11 @@ The connection-string shape follows what worked for the brokerage database **(ve
 
 ### 1.6 Key folder and media folder
 
-`App_Data/keys` (antiforgery now; admin and consumer sign-in cookies later) and `App_Data/media` (tenant logos now; uploads from L11). Created at first start; the application proves both writable at every start and refuses to start otherwise. Back them up with the database. Never publish with "remove additional files at destination". **(D1 fills in** anything observed.)
+`App_Data/keys` (antiforgery now; admin and consumer sign-in cookies later) and `App_Data/media` (tenant logos now; uploads from L11). Created at first start; the application proves both writable at every start and refuses to start otherwise. Back them up with the database. Never publish with "remove additional files at destination". Observed in D1: nothing beyond this; a publish output has no `App_Data` folder, and the first start creates both folders.
 
 ### 1.7 Web Deploy
 
-Use only the committed profile `src/ListingSearch.Web/Properties/PublishProfiles/ListingSearch-WebDeploy.pubxml` (D1). The password is not saved in it. Do not use a profile downloaded from the panel or generated by Visual Studio (it saves the password and does not protect `App_Data`); delete it or leave it untracked.
+Publish with `scripts\publish-prod.ps1` (it asks for the Web Deploy password, or reads the one saved by `scripts\save-deploy-password.ps1` in `%LOCALAPPDATA%\RealEstateMLS\deploy.cred`, encrypted for your Windows account and kept apart from the brokerage site's). It uses only the committed profile `src/ListingSearch.Web/Properties/PublishProfiles/ListingSearch-WebDeploy.pubxml` (D1). The password is not saved in it. Do not use a profile downloaded from the panel or generated by Visual Studio (it saves the password and does not protect `App_Data`); delete it or leave it untracked.
 
 ## 2. Every release
 
@@ -101,7 +101,7 @@ Use only the committed profile `src/ListingSearch.Web/Properties/PublishProfiles
 2. **Back up** the database and the `App_Data` folder in the panel. **(verify)**
 3. **Generate the schema script:** `pwsh scripts\make-schema.ps1` → `.local\schema.sql` (idempotent, UTF-8 without BOM). Read it once for anything destructive.
 4. **Import the script** in the panel, **before** publishing. Confirm `__EFMigrationsHistory` lists every migration. The first time, this creates the whole schema.
-5. **Publish** with the committed profile (Visual Studio, or `dotnet publish src\ListingSearch.Web -c Release -p:PublishProfile=ListingSearch-WebDeploy -p:Password=<web deploy password>`). The output must contain `appsettings.Production.json` and `web.config`, and must not contain `appsettings.Local.json` or `App_Data`.
+5. **Publish** with the committed profile (`scripts\publish-prod.ps1`; it asks for the Web Deploy password and never writes it down). The output must contain `appsettings.Production.json` and `web.config`, and must not contain `appsettings.Local.json` or `App_Data`.
 6. **Smoke test** (section 3).
 
 If step 4 is skipped the application refuses to start and names the missing migrations. No data script is ever imported.
@@ -116,7 +116,7 @@ Order: site, bindings, DNS and certificate (1.1 to 1.4) → database and server 
 
 ## 3. Smoke test after deploy
 
-PowerShell, `curl.exe` (`-I` shows headers only; nothing follows redirects). **(D1 fills in** the exact expected output and adds anything it built.)
+PowerShell, `curl.exe` (`-I` shows headers only; nothing follows redirects). Expected output is noted on each line; `/internal/diag` is described below.
 
 ```powershell
 curl.exe -sI https://search.beautifuldayrealty.com/                 # 200, X-Robots-Tag: noindex, nofollow, Strict-Transport-Security
@@ -125,7 +125,7 @@ curl.exe -s  https://search.beautifuldayrealty.com/robots.txt       # User-agent
 curl.exe -sI http://search.beautifuldayrealty.com/search            # redirect to https, same path
 curl.exe -sI https://search.beautifuldayrealty.com/admin            # 404
 curl.exe -sI https://search-admin.beautifuldayrealty.com/           # 404 before L10 (skip in path mode)
-curl.exe -sI "https://siteNNNNNN.siteasp.net/?account=beautifulday" # 200, not redirected, X-Robots-Tag present
+curl.exe -sI "https://site116128.siteasp.net/?account=beautifulday" # 200, not redirected, X-Robots-Tag present
 curl.exe -s -H "X-Internal-Token: <Internal:JobToken>" https://search.beautifuldayrealty.com/internal/diag
 ```
 
@@ -150,11 +150,11 @@ Launch needs all of: real listings (L17 live and the tenant switched from `sampl
 
 ## Appendix: this deployment's identifiers (no secrets)
 
-- Website: site id …, test address `….siteasp.net`, datacenter …, runtime ….
+- Website: site id `site116128`, test address `site116128.siteasp.net`, Web Deploy host `site116128.siteasp.net`, user `site116128`, IIS app path `site116128`; datacenter …, runtime ….
 - Bindings: `search.beautifuldayrealty.com`; `search-admin.beautifuldayrealty.com` (added: yes / no, panel refused → path mode).
 - DNS: `search` record type …, target …, proxied …; `search-admin` ….
 - Certificate expiry dates: ….
-- Database: name …, server …, login …, size limit …. Connection-string shape that worked: ….
+- Database: MSSQL `db86532` on `db86532.databaseasp.net`, login `db86532`, size limit …. Connection-string shape that worked: ….
 - Cloudflare ranges in `ForwardedHeaders:KnownNetworks`: copied 2026-12-08 (15 IPv4, 7 IPv6), via the brokerage repository's settings.
 - First `/internal/diag` reading: ….
 - Launch state: **not deployed**.
