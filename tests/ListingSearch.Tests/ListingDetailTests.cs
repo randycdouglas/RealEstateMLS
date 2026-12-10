@@ -124,8 +124,8 @@ public class ListingDetailTests : IClassFixture<SearchDataFactory>
     public async Task The_map_link_points_at_openstreetmap_with_coordinates()
     {
         var (_, doc) = await Fetch("/listing/FX-007");
-        var link = doc.QuerySelectorAll("a").Single(a => a.TextContent.StartsWith("View on map"));
-        Assert.Equal("View on map (opens in a new tab)", link.TextContent);
+        var link = doc.QuerySelectorAll("a").Single(a => a.TextContent.StartsWith("Open Map"));
+        Assert.Equal("Open Map (opens in a new tab)", link.TextContent);
         Assert.Equal("https://www.openstreetmap.org/?mlat=29.6&mlon=-90.7#map=16/29.6/-90.7", link.GetAttribute("href"));
         Assert.Equal("noopener noreferrer", link.GetAttribute("rel"));
         Assert.Equal("_blank", link.GetAttribute("target"));
@@ -148,7 +148,7 @@ public class ListingDetailTests : IClassFixture<SearchDataFactory>
         Assert.DoesNotContain("999", html);
         Assert.DoesNotContain("openstreetmap", html);
         Assert.DoesNotContain("29.6", html);
-        Assert.DoesNotContain("View on map", html);
+        Assert.DoesNotContain("Open Map", html);
         Assert.Empty(doc.QuerySelectorAll("iframe"));
         Assert.Contains("withheld at the seller's request", doc.Body!.TextContent);
         Assert.Equal("https://search.test/listing/FX-WITHHELD", doc.QuerySelector("link[rel=canonical]")!.GetAttribute("href"));

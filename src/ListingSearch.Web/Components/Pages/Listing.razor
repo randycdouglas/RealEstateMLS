@@ -114,14 +114,19 @@
             }
 
             <section class="listing__section" aria-labelledby="location-heading">
-                <h2 id="location-heading">Location</h2>
+                <div class="section-head">
+                    <h2 id="location-heading">Location</h2>
+                    @if (!l.AddressWithheld && l.Latitude is { } mlat && l.Longitude is { } mlon)
+                    {
+                        <a class="button button--secondary" href="@ListingText.MapLink(mlat, mlon)" target="_blank" rel="noopener noreferrer">Open Map<span class="visually-hidden"> (opens in a new tab)</span></a>
+                    }
+                </div>
                 @if (l.AddressWithheld)
                 {
                     <p>The address for this listing is withheld at the seller's request.</p>
                 }
                 else if (l.Latitude is { } lat && l.Longitude is { } lon)
                 {
-                    <p><a class="button button--secondary" href="@ListingText.MapLink(lat, lon)" target="_blank" rel="noopener noreferrer">View on map<span class="visually-hidden"> (opens in a new tab)</span></a></p>
                     <iframe class="map-embed" src="@ListingText.MapEmbedUrl(lat, lon)" title="Map of the property location" loading="lazy"></iframe>
                     <p class="muted map-credit"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors<span class="visually-hidden"> (opens in a new tab)</span></a></p>
                 }

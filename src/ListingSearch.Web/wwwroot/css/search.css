@@ -179,7 +179,9 @@ textarea { min-height: 8rem; }
 .listing__mls { margin: 0; font-size: var(--text-sm); }
 .listing__section { margin-top: var(--space-12); }
 .listing__section h2 { font-size: var(--text-h3); }
-.map-embed { display: block; width: 100%; height: 360px; border: 0; }
+.map-embed { display: block; width: 100%; height: 360px; border: 1px solid var(--text); box-sizing: border-box; }
+.section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-4); }
+.section-head > h2 { margin: 0; }
 .map-credit { font-size: var(--text-small, 0.875rem); }
 .listing__remarks { max-width: var(--reading); white-space: pre-line; }
 .key-facts { list-style: none; margin: var(--space-6) 0; padding: var(--space-4) var(--space-6); display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-8); border: 1px solid var(--rule); background: var(--surface-alt); border-radius: var(--radius-md); }
@@ -249,3 +251,6 @@ fieldset.field { border: 0; margin-inline: 0; padding: 0; }
 
 /* Footer licence line accent: the tenant's own on-footer colour unless a look supplies --footer-accent. */
 .site-footer__license { color: var(--footer-accent); }
+
+/* Photo frames: a thin dark line around every listing photo (owner request 2026-12-10). */
+.listing-card__photo img, .gallery__image { box-sizing: border-box; border: 1px solid var(--text); }
