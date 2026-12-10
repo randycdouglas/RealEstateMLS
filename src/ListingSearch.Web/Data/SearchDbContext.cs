@@ -52,6 +52,7 @@ public class SearchDbContext(DbContextOptions<SearchDbContext> options) : DbCont
             e.Property(x => x.OfficeMlsIds).HasMaxLength(400);
             e.Property(x => x.LogoAlt).HasMaxLength(200);
             e.Property(x => x.FontPair).HasMaxLength(32);
+            e.Property(x => x.ThemeKey).HasMaxLength(50);
             e.Property(x => x.BrandBackground).HasMaxLength(7);
             e.Property(x => x.BrandText).HasMaxLength(7);
             e.Property(x => x.BrandPrimary).HasMaxLength(7);

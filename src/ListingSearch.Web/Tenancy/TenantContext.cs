@@ -13,10 +13,11 @@ public sealed record TenantInfo(
     int Id, string Key, string Name, TenantStatus Status, string ReturnHosts, string? ParentSiteUrl, string? ParentSiteName,
     string? Phone, string? Email, string? Street, string? City, string? State, string? Postal, string? LicenseText,
     BrandInput Brand, string? FontPair, TenantLogo? Logo, bool HasSampleSource, string? ExtraDisclaimer = null,
-    IReadOnlyList<string>? OfficeMlsIds = null);
+    IReadOnlyList<string>? OfficeMlsIds = null, string ThemeKey = "classic", TenantLogo? FooterLogo = null, ThemeShape? Shape = null,
+    string? IconPath = null, string? TouchIconPath = null);
 
-/// <summary>The tenant's logo as the layout needs it: the stored media name, its intrinsic size and its alt text.</summary>
-public sealed record TenantLogo(string FileName, int Width, int Height, string Alt);
+/// <summary>A logo as the layout needs it: the page-relative source (media route or a preset static file), its intrinsic size and its alt text.</summary>
+public sealed record TenantLogo(string Src, int Width, int Height, string Alt);
 
 /// <summary>
 /// The outcome of resolution for one request (LS 2.2 step 9), kept in <c>HttpContext.Items</c>.

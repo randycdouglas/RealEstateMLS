@@ -471,3 +471,11 @@ Design: `L10R_OWN_RENTALS_DESIGN.md` (section 2). Builds on L10-A; the BDR half 
 **Scope.** Migration `TenantOfficeAndLeaseFrequency` (`Tenant.OfficeMlsIds`, `Listing.LeaseAmountFrequency`); `OfficeIds`; `ours=1` filters on the tenant's recorded office IDs and is ignored while none are recorded; rentals wording on the search page; `GET/POST /internal/tenants/{key}/offices` (settings or job token); `Sources:{code}:LeaseFrequencyField` read by the Spark provider; `ListingText.DisplayPrice`; the sync updates a record whose lease frequency changed; seed set `roam-refetch-1`; a lease-frequency diagnostics line.
 
 **Acceptance.** `OfficeIdsTests`, `OursTests`, `ListingTextTests`, `RentDisplayTests`, `OfficeEndpointTests` and the new `ResoProviderTests`, `ResoSyncTests`, `SeederTests`, `DiagnosticsTests` cases pass offline; 0 build warnings.
+
+## B2. Search follows the brokerage's Appearance choice
+
+Design: `B2_S17_APPEARANCE_SYNC_DESIGN.md` (Search section). The brokerage half is S17. Contract: `APPEARANCE_SYNC_CONTRACT.md`.
+
+**Scope.** Migration `TenantThemeKey` (`Tenant.ThemeKey`); `TenantThemes` catalogue (Beautiful Day Realty: `signature`); font pair `playfair-dm-sans`; vendored logos and icons under `wwwroot/brand/beautifulday/signature/`; `TenantLogo` carries a source path; `ThemeCss.For` and the shape tokens; `GET`/`POST /internal/tenants/{key}/appearance`; the diagnostics line `appearance {tenant}: {theme}`.
+
+**Acceptance.** `AppearanceEndpointTests`, `TenantThemeTests`; `ThemeTests`, `LayoutTests`, `BrandSeedTests` and `StylesheetTests` unchanged. With no look chosen (or `classic`) every page and `/theme.css` is byte-identical to before.

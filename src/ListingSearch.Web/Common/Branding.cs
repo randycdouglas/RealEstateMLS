@@ -218,6 +218,11 @@ public static class FontPairs
         [
             new FontFace("Cormorant Garamond", "cormorant-garamond.woff2", "300 700"),
             new FontFace("DM Sans", "dm-sans.woff2", "100 1000")
+        ]),
+        new("playfair-dm-sans", "'Playfair Display', Georgia, 'Times New Roman', serif", "'DM Sans', Arial, sans-serif",
+        [
+            new FontFace("Playfair Display", "playfair-display.woff2", "400 600"),
+            new FontFace("DM Sans", "dm-sans.woff2", "100 1000")
         ])
     ];
 

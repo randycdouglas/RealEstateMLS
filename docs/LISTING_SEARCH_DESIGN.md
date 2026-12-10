@@ -30,6 +30,7 @@ Revised 2026-12-08 (second revision); reasons and rejected options are in `DESIG
 - **`Tenant`**: `Id`, `Key` (unique, lowercase, used in `?account=`), `Name`, `Status` (`Draft` | `Active` | `Suspended` | `Closed`), `ReturnHosts` (comma list; empty = any https site), `ParentSiteUrl`, `ParentSiteName`, contact block (`Phone`, `Email`, `Street`, `City`, `State`, `Postal`), `LicenseText`, `LeadNotifyEmails`, `OfficeMlsIds` (comma list; marks the tenant's own listings), `FeatureOwnListingsFirst` (bool), branding (section 9: `LogoMedia`, `LogoAlt`, `FontPair`, `BrandBackground`, `BrandText`, `BrandPrimary`, `BrandHeader`, `BrandFooter`, and the optional `BrandSurfaceAlt`, `BrandHeading`, `BrandMuted`, `BrandBorder`), `AccountsEnabled`, mortgage defaults (`MortgageRatePercent`, `MortgageRateAsOf`, `MortgageDownPercent`, `MortgageTermYears`, `MortgageTaxRatePercent`, `MortgageInsuranceAnnual`; blank rate hides the estimator), `DefaultSearchQuery`, `ExtraDisclaimer`.
 - **`TenantDomain`**: `TenantId`, `Host` (unique, lowercase), `IsPrimary` (exactly one per tenant that has any domain; the first row added becomes primary). Platform hosts can never be claimed by a row. The primary host is the tenant's **canonical origin** (`https://{host}`): every `rel=canonical`, Open Graph URL, sitemap entry and "Links for your website" link uses it. A tenant's other domains serve the same site and point their canonical links at the primary; nothing is redirected by host name in v1.
 - **`TenantSource`**: `TenantId`, `SourceId`, `Priority`.
+- **`Tenant.ThemeKey`** (B2): nullable, 50; the chosen look, see section 9.x.
 - **`Media`** (B1): `Id`, `FileName` (unique, random), `ContentType`, `Bytes`, `Width`, `Height`, `TenantId?` (null = platform-owned), `CreatedUtc`. Files live under `Media:Path`.
 - **`SeedSet`** (L1): `Name` (unique, max 64), `AppliedUtc`. See section 2.4.
 
@@ -458,3 +459,7 @@ A companion owner-facing guide (`docs/ATTACH_SEARCH_TO_WEBSITE.md`) is written i
 ### 5.5 addendum (L10-R): lease frequency
 
 `Sources:{code}:LeaseFrequencyField` names one extra field added to the `$select` list; its value is stored in `Listing.LeaseAmountFrequency` and decides how a rental's price reads (`ListingText.DisplayPrice`). The seeded `roam-refetch-1` set clears the ROAM cursor once so stored rows gain the value. See `L10R_OWN_RENTALS_DESIGN.md` section 2.6.
+
+### 9.x Looks (B2: appearance sync)
+
+A tenant may choose a named look from the platform catalogue `TenantThemes` (`Tenant.ThemeKey`, section 2.1; first preset `beautifulday` / `signature`). Null, `classic` or an unknown key uses the Brand* columns exactly as above. A known look overrides palette, font pair, logos and icons at resolve time and adds shape tokens to `/theme.css` (`--rule`, `--footer-accent`, `--radius-sm`, `--radius-md`, `--heading-weight`, `--heading-tracking`, `--logo-scale`, `--footer-logo-offset`; defaults for all of them live in the first `:root` of `search.css`). Look logos and icons are static files under `wwwroot/brand/{tenant}/{look}/`, so the CSP stays `'self'`. The key is set by `POST /internal/tenants/{key}/appearance` (`APPEARANCE_SYNC_CONTRACT.md`).

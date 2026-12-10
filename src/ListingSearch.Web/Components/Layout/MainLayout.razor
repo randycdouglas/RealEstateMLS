@@ -10,7 +10,7 @@
     <SampleBanner Show="tenant.HasSampleSource" />
     <header class="site-header">
         <div class="container site-header__inner">
-            <a class="brand" href="@Urls.Home()">@Mark(tenant, "brand-name")</a>
+            <a class="brand" href="@Urls.Home()">@Mark(tenant.Logo, tenant, "brand-name")</a>
             <nav class="site-nav" aria-label="Primary">
                 <ul class="site-nav__list">
                     <li><a class="site-nav__link" href="@Urls.Home()">Search</a></li>
@@ -30,7 +30,7 @@
         <div class="container">
             @if (_requireBrokerage)
             {
-            <p class="site-footer__name">@Mark(tenant, "site-footer__name-text")</p>
+            <p class="site-footer__name">@Mark(tenant.FooterLogo ?? tenant.Logo, tenant, "site-footer__name-text")</p>
             @if (HasAddress(tenant))
             {
                 <address class="site-footer__address">
@@ -78,9 +78,9 @@ else
     }
 
     /// <summary>The logo (unaltered, with its intrinsic size) when the tenant has one, else the name as text.</summary>
-    private RenderFragment Mark(TenantInfo t, string textClass) => @<text>@if (t.Logo is { } logo)
+    private RenderFragment Mark(TenantLogo? logo0, TenantInfo t, string textClass) => @<text>@if (logo0 is { } logo)
     {
-        <img class="brand-logo" src="@Urls.Media(logo.FileName)" width="@logo.Width" height="@logo.Height" alt="@logo.Alt" />
+        <img class="brand-logo" src="@logo.Src" width="@logo.Width" height="@logo.Height" alt="@logo.Alt" />
     }
     else
     {

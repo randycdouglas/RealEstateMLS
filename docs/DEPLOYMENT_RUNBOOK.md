@@ -121,6 +121,8 @@ Order: site, bindings, DNS and certificate (1.1 to 1.4) → database and server 
 
 **L16 (hardening and SEO).** No migration. New keys, all optional: `Security:CspMode` (`enforce` by default; `report` while checking a page, `off` only as a last resort), `Security:HstsDays` (30 by default; 365 at launch), `RateLimit:SearchPerMinute`, `RateLimit:ListingPerMinute`, `RateLimit:SitemapPerMinute`. After the release open a listing page with the browser console: no Content-Security-Policy messages, the gallery works, photos show. If something is blocked, set `Security:CspMode` to `report` in the server file, tell the architect, and fix the policy. `Sources:{code}:MediaHosts` must be bare lower-case host names or the site refuses to start.
 
+**B2 (appearance sync).** Migration `TenantThemeKey` (column `Tenants.ThemeKey`): run `scripts\make-schema.ps1`, back up the database, import `.local\schema.sql` in the panel, then publish. No new keys (the existing `Internal:SettingsToken` is used). No visual change until the brokerage site pushes a look. Check `appearance beautifulday: ...` in `/internal/diag`. Rollback: choose Classic on the brokerage site, or `UPDATE Tenants SET ThemeKey = NULL WHERE [Key]='beautifulday'`.
+
 ## 3. Smoke test after deploy
 
 PowerShell, `curl.exe` (`-I` shows headers only; nothing follows redirects). Expected output is noted on each line; `/internal/diag` is described below.

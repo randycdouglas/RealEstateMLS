@@ -31,6 +31,8 @@ public class Tenant
     public Media? LogoMedia { get; set; }
     public string? LogoAlt { get; set; }
     public string? FontPair { get; set; }
+    /// <summary>The look the brokerage chose on its own site (appearance sync): null, classic or an unknown key means the Brand* columns; a known preset overrides them at resolve time.</summary>
+    public string? ThemeKey { get; set; }
     public string? BrandBackground { get; set; }
     public string? BrandText { get; set; }
     public string? BrandPrimary { get; set; }

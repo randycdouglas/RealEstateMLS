@@ -17,7 +17,7 @@ public static class SiteEndpoints
         app.MapGet("/theme.css", (HttpContext ctx, ILoggerFactory logs) =>
         {
             if (ctx.Items[Tenancy.TenantContext.ItemKey] is not Tenancy.TenantContext { Tenant: { } tenant }) return Results.NotFound();
-            var theme = ThemeCss.Build(tenant.Brand, tenant.FontPair, logs.CreateLogger("ListingSearch.Theme"), tenant.Key);
+            var theme = ThemeCss.For(tenant, logs.CreateLogger("ListingSearch.Theme"));
             ctx.Response.Headers.CacheControl = ctx.Request.Query["v"] == theme.Version ? Immutable : "no-cache";
             return Results.Text(theme.Css, "text/css; charset=utf-8");
         });

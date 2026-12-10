@@ -70,8 +70,9 @@ public static class Diagnostics
                             .OrderByDescending(g => g.Count).ThenBy(g => g.Text, StringComparer.Ordinal).Take(8).Select(g => $"{g.Text} {g.Count}")));
                 }
 
-                foreach (var t in await db.Tenants.AsNoTracking().OrderBy(t => t.Key).Select(t => new { t.Id, t.Key }).ToListAsync(context.RequestAborted))
+                foreach (var t in await db.Tenants.AsNoTracking().OrderBy(t => t.Key).Select(t => new { t.Id, t.Key, t.ThemeKey }).ToListAsync(context.RequestAborted))
                 {
+                    leadLines.Add($"appearance {t.Key}: {TenantThemes.Find(t.Key, t.ThemeKey)?.Key ?? TenantThemes.Classic}");
                     var waiting = await db.Leads.AsNoTracking().CountAsync(l => l.TenantId == t.Id && l.DeliveredUtc == null && l.FailedUtc == null, context.RequestAborted);
                     var gaveUp = await db.Leads.AsNoTracking().CountAsync(l => l.TenantId == t.Id && l.FailedUtc != null, context.RequestAborted);
                     var delivered = await db.Leads.AsNoTracking().Where(l => l.TenantId == t.Id && l.DeliveredUtc != null).MaxAsync(l => l.DeliveredUtc, context.RequestAborted);

@@ -88,15 +88,20 @@ public sealed class TenantResolver(
             origin = env.IsDevelopment() || firstPlatform is null ? requestOrigin : "https://" + firstPlatform;
         }
 
-        var logo = tenant.LogoMediaId is { } mediaId
-            ? await db.MediaFiles.AsNoTracking().Where(m => m.Id == mediaId).Select(m => new TenantLogo(m.FileName, m.Width, m.Height, tenant.LogoAlt ?? tenant.Name)).FirstOrDefaultAsync(ct)
+        var preset = TenantThemes.Find(tenant.Key, tenant.ThemeKey);
+        var alt = tenant.LogoAlt ?? tenant.Name;
+        TenantLogo? logo;
+        if (preset is not null) logo = new TenantLogo(preset.Header.Path, preset.Header.Width, preset.Header.Height, alt);
+        else logo = tenant.LogoMediaId is { } mediaId
+            ? await db.MediaFiles.AsNoTracking().Where(m => m.Id == mediaId).Select(m => new TenantLogo("/media/" + m.FileName, m.Width, m.Height, alt)).FirstOrDefaultAsync(ct)
             : null;
         var hasSample = await db.TenantSources.AsNoTracking().AnyAsync(ts => ts.TenantId == tenant.Id && ts.Source.Enabled && ts.Source.IsSample, ct);
-        var brand = new BrandInput(tenant.BrandBackground, tenant.BrandText, tenant.BrandPrimary, tenant.BrandHeader, tenant.BrandFooter,
+        var brand = preset?.Brand ?? new BrandInput(tenant.BrandBackground, tenant.BrandText, tenant.BrandPrimary, tenant.BrandHeader, tenant.BrandFooter,
             tenant.BrandSurfaceAlt, tenant.BrandHeading, tenant.BrandMuted, tenant.BrandBorder);
         var info = new TenantInfo(tenant.Id, tenant.Key, tenant.Name, tenant.Status, tenant.ReturnHosts, tenant.ParentSiteUrl, tenant.ParentSiteName,
-            tenant.Phone, tenant.Email, tenant.Street, tenant.City, tenant.State, tenant.Postal, tenant.LicenseText, brand, tenant.FontPair, logo, hasSample, tenant.ExtraDisclaimer,
-            OfficeIds.Parse(tenant.OfficeMlsIds));
+            tenant.Phone, tenant.Email, tenant.Street, tenant.City, tenant.State, tenant.Postal, tenant.LicenseText, brand, preset?.FontPair ?? tenant.FontPair, logo, hasSample, tenant.ExtraDisclaimer,
+            OfficeIds.Parse(tenant.OfficeMlsIds), preset?.Key ?? TenantThemes.Classic,
+            preset is null ? null : new TenantLogo(preset.Footer.Path, preset.Footer.Width, preset.Footer.Height, alt), preset?.Shape, preset?.IconPath, preset?.TouchIconPath);
         return new ResolveResult(ResolveOutcome.Tenant, new TenantContext(info, resolution, origin, carriesAccount, false));
     }
 }

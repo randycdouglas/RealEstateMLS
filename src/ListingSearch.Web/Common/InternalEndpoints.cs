@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using ListingSearch.Web.Data;
 using ListingSearch.Web.Listings;
 using Microsoft.EntityFrameworkCore;
@@ -11,7 +12,7 @@ namespace ListingSearch.Web.Common;
 /// Token-protected <c>/internal/*</c> endpoints (architecture section 3): header <c>X-Internal-Token</c> equal to <c>Internal:JobToken</c>, otherwise the ordinary 404.
 /// The listing-area endpoints (L10-A) and the tenant office endpoints (L10-R) also accept the dedicated <c>Internal:SettingsToken</c>, so the owner's admin can hold a key that cannot run jobs.
 /// </summary>
-public static class InternalEndpoints
+public static partial class InternalEndpoints
 {
     public const int MinimumTokenLength = 32;
     public const int MaxAreaBodyBytes = 8 * 1024;
@@ -104,6 +105,36 @@ public static class InternalEndpoints
                 await db.Tenants.Where(t => t.Key == key).ExecuteUpdateAsync(s => s.SetProperty(x => x.OfficeMlsIds, stored), ctx.RequestAborted);
             logs.CreateLogger("ListingSearch.Web.Common.InternalEndpoints").LogWarning("Tenant {Key}: office IDs set ({Count})", key, OfficeIds.Parse(stored).Count);
             return Results.Json(await OfficeStatusAsync(factory, key, null, ctx.RequestAborted));
+        }).DisableAntiforgery();
+
+        // The look the brokerage chose on its own site (appearance sync, B2). Same tokens as the office endpoints. Body {"theme":"signature"}.
+        app.MapGet("/internal/tenants/{key}/appearance", async (HttpContext ctx, string key, IDbContextFactory<SearchDbContext> factory) =>
+        {
+            if (!HasValidToken(ctx, SettingsTokenKey, JobTokenKey)) return Results.NotFound();
+            ctx.Response.Headers.CacheControl = "no-store";
+            return await AppearanceStatusAsync(factory, key, ctx.RequestAborted) is { } status ? Results.Json(status) : Results.NotFound();
+        });
+
+        app.MapPost("/internal/tenants/{key}/appearance", async (HttpContext ctx, string key, IDbContextFactory<SearchDbContext> factory, ILoggerFactory logs) =>
+        {
+            if (!HasValidToken(ctx, SettingsTokenKey, JobTokenKey)) return Results.NotFound();
+            ctx.Response.Headers.CacheControl = "no-store";
+
+            await using (var probe = await factory.CreateUnscopedAsync(ctx.RequestAborted))
+                if (!await probe.Tenants.AnyAsync(t => t.Key == key, ctx.RequestAborted)) return Results.NotFound();
+
+            var theme = TryReadTheme(await ReadBodyAsync(ctx.Request, ctx.RequestAborted));
+            if (theme is null || !ThemeKeyPattern().IsMatch(theme) || !TenantThemes.Known(key).Contains(theme))
+            {
+                var shown = new string((theme ?? "").Where(c => !char.IsControl(c)).ToArray());
+                if (shown.Length > 50) shown = shown[..50];
+                return Results.Json(new { error = $"The search site does not have a look called '{shown}'." }, statusCode: 400);
+            }
+
+            await using (var db = await factory.CreateUnscopedAsync(ctx.RequestAborted))
+                await db.Tenants.Where(t => t.Key == key).ExecuteUpdateAsync(s => s.SetProperty(x => x.ThemeKey, theme), ctx.RequestAborted);
+            logs.CreateLogger("ListingSearch.Web.Common.InternalEndpoints").LogWarning("Tenant {Key}: appearance set to {Theme}", key, theme);
+            return Results.Json(await AppearanceStatusAsync(factory, key, ctx.RequestAborted));
         }).DisableAntiforgery();
     }
 
@@ -211,5 +242,30 @@ public static class InternalEndpoints
 
         object Shape(OfficeRow r) => new { id = r.Id, name = r.Name, listings = r.Listings, rentals = r.Rentals };
         return new { tenant = tenant.Key, officeIds = ids, configured = configured.Select(Shape).ToList(), matchedOn, matches = matches.Select(Shape).ToList() };
+    }
+
+    [GeneratedRegex("^[a-z0-9-]{1,50}$")]
+    private static partial Regex ThemeKeyPattern();
+
+    /// <summary>The trimmed, lower-cased <c>theme</c> string of a JSON object body; null for anything else.</summary>
+    private static string? TryReadTheme(string? body)
+    {
+        if (string.IsNullOrWhiteSpace(body)) return null;
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object || !doc.RootElement.TryGetProperty("theme", out var t) || t.ValueKind != JsonValueKind.String) return null;
+            return t.GetString()?.Trim().ToLowerInvariant();
+        }
+        catch (JsonException) { return null; }
+    }
+
+    private static async Task<object?> AppearanceStatusAsync(IDbContextFactory<SearchDbContext> factory, string key, CancellationToken ct)
+    {
+        await using var db = await factory.CreateUnscopedAsync(ct);
+        var tenant = await db.Tenants.AsNoTracking().Where(t => t.Key == key).Select(t => new { t.Key, t.ThemeKey }).FirstOrDefaultAsync(ct);
+        if (tenant is null) return null;
+        var theme = TenantThemes.Find(tenant.Key, tenant.ThemeKey)?.Key ?? TenantThemes.Classic;
+        return new { tenant = tenant.Key, theme, known = TenantThemes.Known(tenant.Key) };
     }
 }
