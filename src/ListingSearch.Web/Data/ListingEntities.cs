@@ -22,10 +22,14 @@ public class ListingSource
     public DateTime? LastSyncStartedUtc { get; set; }
     public DateTime? LastSuccessfulSyncUtc { get; set; }
     public DateTime? LastReconcileUtc { get; set; }
-    /// <summary>The sync lock: set while a pass runs and refreshed after every batch; a lock not refreshed for two hours is stale (LS 5.3 step 6).</summary>
+    /// <summary>The sync lock: set while a pass runs and refreshed after every batch; a lock not refreshed for 30 minutes is stale (LS 5.3 step 6).</summary>
     public DateTime? SyncLockUtc { get; set; }
     public string? LastError { get; set; }
     public MediaMode MediaMode { get; set; }
+    /// <summary>The listing area: comma list of parishes (canonical, see <c>AreaFilter</c>) a feed source is limited to; null or blank means everywhere (L10-A).</summary>
+    public string? CountyOrParishFilter { get; set; }
+    /// <summary>The area the cursor and the stored listings are valid for. When it differs from <see cref="CountyOrParishFilter"/> the next pass loads the new area in full.</summary>
+    public string? SyncedCountyOrParishFilter { get; set; }
 
     // Compliance profile (LS 8). Data, edited by the platform admin (L10); nothing about a specific MLS is hardcoded.
     /// <summary>Comma list of <c>StandardStatus</c> values that may be shown. Also what a real feed is synced with.</summary>

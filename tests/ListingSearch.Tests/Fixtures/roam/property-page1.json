@@ -59,6 +59,7 @@
       "ModificationTimestamp": "2026-12-08T16:30:00Z",
       "StreetName": "Example Cane Rd",
       "City": "Gray",
+      "CountyOrParish": "Terrebonne",
       "StateOrProvince": "LA",
       "PostalCode": "70359",
       "Latitude": 0,
@@ -81,6 +82,7 @@
       "ListPrice": "*****",
       "ModificationTimestamp": "2026-12-08T17:00:00Z",
       "City": "Houma",
+      "CountyOrParish": "Terrebonne",
       "StateOrProvince": "LA",
       "PostalCode": "70360",
       "Media": []

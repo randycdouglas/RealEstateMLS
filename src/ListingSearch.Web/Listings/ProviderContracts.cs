@@ -4,9 +4,10 @@ namespace ListingSearch.Web.Listings;
 
 /// <summary>What a provider may know about the source it serves: nothing about EF, tenants or pages (LS 5.2).</summary>
 /// <param name="SoldDisplayMonths">How far back closed listings may go; a feed that filters by status limits <c>Closed</c> to it (LS 5.5).</param>
+/// <param name="CountiesOrParishes">The listing area: parish names the feed is asked for, and the ingest guard keeps only these. Null or empty means everywhere (L10-A).</param>
 /// <param name="RequestsToday">Requests earlier passes of this source already made since 00:00 UTC, for a feed with a daily request cap.</param>
 public sealed record ListingSourceInfo(int Id, string Code, string Name, ListingProviderKind Kind, MediaMode MediaMode, IReadOnlyList<string> DisplayableStatuses, bool IsSample,
-    int? SoldDisplayMonths = null, int RequestsToday = 0);
+    int? SoldDisplayMonths = null, int RequestsToday = 0, IReadOnlyList<string>? CountiesOrParishes = null);
 
 public interface IListingProvider
 {
@@ -27,7 +28,9 @@ public interface IListingProvider
 
 /// <param name="Requests">HTTP requests made to the feed to produce this batch (retries included).</param>
 /// <param name="Skipped">Records the feed delivered that could not be shown or stored (a masked price, for example); counted, never fatal.</param>
-public sealed record ListingBatch(IReadOnlyList<ListingRecord> Listings, int Requests, int Skipped = 0);
+/// <param name="OutOfArea">Records left out because their parish is not in the source's listing area; counted, never fatal.</param>
+/// <param name="Excluded">Records left out on purpose by the source's property-type rule (<c>Sources:{code}:ExcludePropertyTypes</c>); counted, never fatal.</param>
+public sealed record ListingBatch(IReadOnlyList<ListingRecord> Listings, int Requests, int Skipped = 0, int Excluded = 0, int OutOfArea = 0);
 
 /// <summary>
 /// Implemented by a provider that counts every request it makes, key and open-house streams included, so <c>SyncRun.Requests</c> is the real number (LS 5.5).

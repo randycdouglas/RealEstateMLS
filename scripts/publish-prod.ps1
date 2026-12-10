@@ -16,7 +16,8 @@
 param(
     [string]$Profile = 'ListingSearch-WebDeploy',
     [string]$Configuration = 'Release',
-    [switch]$Prompt   # ignore a saved password and ask
+    [switch]$Prompt,   # ignore a saved password and ask
+    [switch]$SkipSchemaCheck   # publish even if .local\schema.sql is older than the newest migration
 )
 
 $ErrorActionPreference = 'Stop'
@@ -24,6 +25,14 @@ $root = Split-Path -Parent $PSScriptRoot
 $project = Join-Path $root 'src/ListingSearch.Web/ListingSearch.Web.csproj'
 if (-not (Test-Path $project)) { throw "Project not found: $project" }
 if (-not (Test-Path (Join-Path $root 'src/ListingSearch.Web/appsettings.Production.json'))) { throw 'appsettings.Production.json is missing; it is published from your machine.' }
+
+if (-not $SkipSchemaCheck) {
+    $schema = Join-Path $root '.local\schema.sql'
+    $newest = Get-ChildItem (Join-Path $root 'src/ListingSearch.Web/Migrations') -File | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
+    if (-not (Test-Path $schema) -or ($newest -and (Get-Item $schema).LastWriteTimeUtc -lt $newest.LastWriteTimeUtc)) {
+        throw 'Run scripts\make-schema.ps1 and import .local\schema.sql in the panel first.'
+    }
+}
 
 $saved = Join-Path $env:LOCALAPPDATA 'RealEstateMLS\deploy.cred'
 if (-not $Prompt -and (Test-Path $saved)) {

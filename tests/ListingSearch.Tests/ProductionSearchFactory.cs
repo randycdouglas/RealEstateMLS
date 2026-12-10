@@ -1,5 +1,9 @@
 using System.Net;
 using ListingSearch.Web.Data;
+using ListingSearch.Web.Listings;
+using ListingSearch.Web.Listings.Reso;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.Logging;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -48,14 +52,17 @@ public sealed class ProductionSearchFactory : WebApplicationFactory<Program>
     private readonly bool _ownsDatabase;
     private readonly bool _ownsFolders;
     private readonly IDictionary<string, string?> _overrides;
+    private readonly HttpMessageHandler? _feed;
 
     /// <param name="overrides">Applied last, so a test can break one setting (or set it to blank).</param>
     /// <param name="existingDatabase">A database left by an earlier factory (a restart); not created, not dropped.</param>
     /// <param name="migrateTo">A migration id to stop at (a database that is behind); null migrates fully.</param>
     /// <param name="prepareDatabase">False leaves the database absent (a database that does not answer).</param>
+    /// <param name="feed">Replaces the network handler of the feed client and removes the provider's pacing delays, so a test can run the real sync against fixtures.</param>
     public ProductionSearchFactory(IDictionary<string, string?>? overrides = null, string? existingDatabase = null, string? migrateTo = null,
-        bool prepareDatabase = true, string? keyPath = null, string? mediaPath = null)
+        bool prepareDatabase = true, string? keyPath = null, string? mediaPath = null, HttpMessageHandler? feed = null)
     {
+        _feed = feed;
         _overrides = overrides ?? new Dictionary<string, string?>();
         _ownsDatabase = existingDatabase is null;
         DatabaseName = existingDatabase ?? "ListingSearch_t_" + Guid.NewGuid().ToString("N");
@@ -77,6 +84,14 @@ public sealed class ProductionSearchFactory : WebApplicationFactory<Program>
     {
         builder.UseEnvironment("Production");
         builder.ConfigureServices(services => services.AddSingleton<IStartupFilter, RemoteAddressFilter>());
+        if (_feed is not null)
+            builder.ConfigureTestServices(services =>
+            {
+                services.AddHttpClient(ResoWebApiProvider.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => _feed);
+                foreach (var descriptor in services.Where(d => d.ServiceType == typeof(IListingProvider) && d.ImplementationType == typeof(ResoWebApiProvider)).ToList()) services.Remove(descriptor);
+                services.AddSingleton<IListingProvider>(sp => new ResoWebApiProvider(sp.GetRequiredService<IHttpClientFactory>(), sp.GetRequiredService<IConfiguration>(),
+                    TimeProvider.System, sp.GetRequiredService<ILogger<ResoWebApiProvider>>(), (_, _) => Task.CompletedTask));
+            });
         builder.ConfigureAppConfiguration((_, config) =>
         {
             var all = new Dictionary<string, string?>

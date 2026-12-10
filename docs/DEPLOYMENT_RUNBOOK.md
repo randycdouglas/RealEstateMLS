@@ -80,7 +80,8 @@ If the site loops on redirects: add `"Security": { "HttpsRedirect": false, "Hsts
     "Default": "Server=<server>;Database=<database>;User Id=<login>;Password=<password>;Encrypt=False;MultipleActiveResultSets=True"
   },
   "Internal": {
-    "JobToken": "<a random string of at least 32 characters>"
+    "JobToken": "<a random string of at least 32 characters>",
+    "SettingsToken": "<another random string of at least 32 characters; lets the Beautiful Day Realty admin choose the listing area (L10-A)>"
   }
 }
 ```
@@ -114,6 +115,8 @@ Order: site, bindings, DNS and certificate (1.1 to 1.4) → database and server 
 
 **(Each later slice adds a short subsection here: new migration name, new keys for the server's `appsettings.Local.json`, new checks.)**
 
+**L10-S (feed switch-over).** No migration beyond `20261210031505_ComplianceProfile`: run `scripts\make-schema.ps1`, back up the database, import `.local\schema.sql` in the panel, then `scripts\publish-prod.ps1` (it refuses a stale schema file). After this release the site is unchanged (sample banner; `/internal/diag` shows `cutover: beautifulday -> roam: waiting for token`). To switch: download `appsettings.Local.json`, run `scripts\make-server-settings.ps1`, upload the file it writes, replacing the old one, and run `scripts\watch-cutover.ps1`; within about 15 minutes the real listings replace the sample ones. `.github/workflows/wake.yml` pings `/healthz` every 2 hours so an idle site wakes.
+
 ## 3. Smoke test after deploy
 
 PowerShell, `curl.exe` (`-I` shows headers only; nothing follows redirects). Expected output is noted on each line; `/internal/diag` is described below.
@@ -142,6 +145,7 @@ curl.exe -s -H "X-Internal-Token: <Internal:JobToken>" https://search.beautifuld
 - **Database:** never run migrations down; restore the pre-release backup with the matching `App_Data`.
 - **`HTTP Error 500.30`:** in the panel's File Manager set `stdoutLogEnabled="true"` in the server's `web.config`, request the site once, read the newest log, look for `Startup checks failed:`; each line names one thing to fix and never contains a secret. Turn logging off again.
 - **Redirect loop:** section 1.4.
+- **Listings must come down (L10-S):** set `Cutover:Source` to `sample-houma` in `appsettings.Production.json` and publish (about 5 minutes); the swap happens on the next sync cycle. Token withdrawn: `scripts\make-server-settings.ps1 -Remove`, upload. Full reload of the feed: `UPDATE ListingSources SET ModificationCursorUtc = NULL WHERE Code = 'roam'`.
 - **Listings missing or old:** `/internal/diag` source line; then `POST /internal/run/sync`; then the stdout log.
 
 ## 5. Launch (later; not part of the first deploy)

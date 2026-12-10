@@ -39,28 +39,37 @@ public sealed class ResoWebApiProvider(
     {
         var feed = FeedFor(source);
         _requests[source.Code] = 0;   // a pass starts with this stream
-        var url = ResoRequests.ChangedListings(feed.Profile, feed.BaseUrl, ResoRequests.PropertyFields, modifiedFromUtc, modifiedToUtc, StatusFilter(feed, source), feed.PageSize);
+        var url = ResoRequests.ChangedListings(feed.Profile, feed.BaseUrl, ResoRequests.PropertyFields, modifiedFromUtc, modifiedToUtc, ListingFilter(feed, source), feed.PageSize);
+        var area = new HashSet<string>((source.CountiesOrParishes ?? []).Select(n => n.Trim()), StringComparer.OrdinalIgnoreCase);
+        var droppedHosts = new SortedSet<string>(StringComparer.Ordinal);
         while (url is not null)
         {
             var before = _requests.GetValueOrDefault(source.Code);
             using var page = await GetJsonAsync(feed, source, url, ct);
             var listings = new List<ListingRecord>();
             var skipped = 0;
+            var excluded = 0;
+            var outOfArea = 0;
             foreach (var property in Records(page.RootElement))
             {
-                var result = ResoListingMapper.MapListing(feed.Profile, property);
-                if (result.Record is { } record) listings.Add(record);
-                else skipped++;
+                var result = ResoListingMapper.MapListing(feed.Profile, property, feed.MediaHosts);
+                if (result.Record is not { } record) { skipped++; continue; }
+                if (record.PropertyType is { } type && feed.ExcludedTypes.Contains(type)) { excluded++; continue; }
+                if (area.Count > 0 && (record.CountyOrParish is null || !area.Contains(record.CountyOrParish.Trim()))) { outOfArea++; continue; }
+                foreach (var host in result.DroppedMediaHosts) droppedHosts.Add(host);
+                listings.Add(record);
             }
             url = NextLink(feed, page.RootElement);
-            yield return new ListingBatch(listings, _requests.GetValueOrDefault(source.Code) - before, skipped);
+            yield return new ListingBatch(listings, _requests.GetValueOrDefault(source.Code) - before, skipped, excluded, outOfArea);
         }
+        if (droppedHosts.Count > 0)
+            log.LogWarning("Feed {Source}: photos on hosts outside Sources:{Source}:MediaHosts were left out: {Hosts}.", source.Code, source.Code, string.Join(", ", droppedHosts.Order(StringComparer.Ordinal)));
     }
 
     public async IAsyncEnumerable<string> FetchCurrentKeysAsync(ListingSourceInfo source, [EnumeratorCancellation] CancellationToken ct)
     {
         var feed = FeedFor(source);
-        string? url = ResoRequests.CurrentKeys(feed.Profile, feed.BaseUrl, StatusFilter(feed, source));
+        string? url = ResoRequests.CurrentKeys(feed.Profile, feed.BaseUrl, ListingFilter(feed, source));
         while (url is not null)
         {
             using var page = await GetJsonAsync(feed, source, url, ct);
@@ -89,7 +98,8 @@ public sealed class ResoWebApiProvider(
 
     // ---- Configuration ----
 
-    private sealed record Feed(ResoVendorProfile Profile, string BaseUrl, Uri BaseUri, string Token, int PageSize, int MaxRequestsPerDay);
+    private sealed record Feed(ResoVendorProfile Profile, string BaseUrl, Uri BaseUri, string Token, int PageSize, int MaxRequestsPerDay,
+        HashSet<string> MediaHosts, HashSet<string> ExcludedTypes);
 
     /// <summary>Reads <c>Sources:{code}:*</c>. Every message names a key and never a value.</summary>
     private Feed FeedFor(ListingSourceInfo source)
@@ -98,6 +108,8 @@ public sealed class ResoWebApiProvider(
         var vendor = section["Vendor"];
         var profile = ResoVendorProfile.Find(vendor)
             ?? throw new FeedConfigurationException($"Sources:{source.Code}:Vendor is {(string.IsNullOrWhiteSpace(vendor) ? "not set" : "not a vendor this build knows")}.");
+        // Fallback of L10-A 2.4 without a redeploy: Sources:{code}:FiltersByCounty = false stops sending the parish clause; the ingest guard still applies.
+        if (bool.TryParse(section["FiltersByCounty"], out var byCounty)) profile = profile with { FiltersByCounty = byCounty };
         var token = (section["AccessToken"] ?? "").Trim();
         if (token.Length == 0) throw new FeedConfigurationException($"Sources:{source.Code}:AccessToken is not set.");
         var baseUrl = (section["BaseUrl"] ?? profile.DefaultBaseUrl).Trim();
@@ -106,8 +118,11 @@ public sealed class ResoWebApiProvider(
             throw new FeedConfigurationException($"Sources:{source.Code}:BaseUrl must be an https address on {profile.TrustedHostSuffix}.");
         var pageSize = int.TryParse(section["PageSize"], NumberStyles.None, CultureInfo.InvariantCulture, out var size) && size > 0 ? size : profile.ListingPageSize;
         var daily = int.TryParse(section["MaxRequestsPerDay"], NumberStyles.None, CultureInfo.InvariantCulture, out var cap) && cap > 0 ? cap : profile.DefaultMaxRequestsPerDay;
-        return new Feed(profile, baseUrl, baseUri, token, pageSize, daily);
+        return new Feed(profile, baseUrl, baseUri, token, pageSize, daily, List(section, "MediaHosts"), List(section, "ExcludePropertyTypes"));
     }
+
+    private static HashSet<string> List(IConfigurationSection section, string key) =>
+        new(section.GetSection(key).GetChildren().Select(c => (c.Value ?? "").Trim()).Where(v => v.Length > 0), StringComparer.OrdinalIgnoreCase);
 
     private static bool IsVendorHost(ResoVendorProfile profile, Uri uri) =>
         uri.Scheme == Uri.UriSchemeHttps && (uri.Host.Equals(profile.TrustedHostSuffix, StringComparison.OrdinalIgnoreCase) || uri.Host.EndsWith("." + profile.TrustedHostSuffix, StringComparison.OrdinalIgnoreCase));
@@ -119,6 +134,10 @@ public sealed class ResoWebApiProvider(
             ? time.GetUtcNow().UtcDateTime.AddMonths(-months).Date : (DateTime?)null;
         return ResoRequests.StatusFilter(source.DisplayableStatuses, cutoff);
     }
+
+    /// <summary>The status filter, and the listing area when the vendor can filter by county (LS 5.5; L10-A).</summary>
+    private string? ListingFilter(Feed feed, ListingSourceInfo source) =>
+        ResoRequests.And(StatusFilter(feed, source), feed.Profile.FiltersByCounty ? ResoRequests.CountyFilter(source.CountiesOrParishes) : null);
 
     // ---- Paging ----
 

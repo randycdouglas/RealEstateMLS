@@ -63,6 +63,28 @@ public static class ResoRequests
         return clauses.Count == 0 ? null : "(" + string.Join(" or ", clauses) + ")";
     }
 
+    /// <summary>
+    /// <c>(CountyOrParish eq 'Lafourche' or CountyOrParish eq 'St. Mary')</c>, or null for no names. Characters outside the allowed set are dropped and an apostrophe is doubled,
+    /// so a stored name can never alter the query.
+    /// </summary>
+    public static string? CountyFilter(IEnumerable<string>? names)
+    {
+        var clauses = new List<string>();
+        foreach (var raw in names ?? [])
+        {
+            var name = new string((raw ?? "").Trim().Where(AreaFilter.Allowed).ToArray()).Replace("'", "''");
+            if (name.Length > 0) clauses.Add($"CountyOrParish eq '{name}'");
+        }
+        return clauses.Count == 0 ? null : "(" + string.Join(" or ", clauses) + ")";
+    }
+
+    /// <summary>Joins the non-null filters with <c> and </c>; null when none.</summary>
+    public static string? And(params string?[] filters)
+    {
+        var parts = filters.Where(f => !string.IsNullOrWhiteSpace(f)).ToList();
+        return parts.Count == 0 ? null : string.Join(" and ", parts);
+    }
+
     /// <summary>The first page of changed listings (LS 5.5): both ends of the window when a lower bound exists; a first load names only the upper one. No <c>$orderby</c>.</summary>
     public static string ChangedListings(ResoVendorProfile profile, string baseUrl, IEnumerable<string> fields, DateTime? fromUtc, DateTime toUtc, string? statusFilter, int pageSize)
     {

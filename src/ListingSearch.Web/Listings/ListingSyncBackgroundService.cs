@@ -4,7 +4,7 @@ namespace ListingSearch.Web.Listings;
 /// Runs the first pass 15 seconds after start (so a freshly deployed or freshly woken site fills itself), then checks for due sources every minute.
 /// An idle IIS app pool can sleep; <c>POST /internal/run/sync</c> wakes it and triggers the same work.
 /// </summary>
-public sealed class ListingSyncBackgroundService(ListingSyncService sync, IConfiguration config, ILogger<ListingSyncBackgroundService> log) : BackgroundService
+public sealed class ListingSyncBackgroundService(SourceCutover cutover, IConfiguration config, ILogger<ListingSyncBackgroundService> log) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -16,7 +16,7 @@ public sealed class ListingSyncBackgroundService(ListingSyncService sync, IConfi
             await Task.Delay(startDelay, stoppingToken);
             while (!stoppingToken.IsCancellationRequested)
             {
-                try { await sync.SyncAllAsync(force: false, stoppingToken); }
+                try { await cutover.RunCycleAsync(force: false, stoppingToken); }
                 catch (Exception ex) when (ex is not OperationCanceledException) { log.LogError(ex, "Background sync pass failed."); }
                 await Task.Delay(poll, stoppingToken);
             }

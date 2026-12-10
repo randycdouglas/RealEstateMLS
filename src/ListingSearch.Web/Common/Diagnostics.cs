@@ -1,5 +1,6 @@
 using System.Text;
 using ListingSearch.Web.Data;
+using ListingSearch.Web.Listings;
 using ListingSearch.Web.Tenancy;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -12,9 +13,12 @@ namespace ListingSearch.Web.Common;
 /// <summary><c>GET /internal/diag</c>: what the host really does, as plain text. Token rule of architecture section 3. No secret and no configuration value beyond the labels below.</summary>
 public static class Diagnostics
 {
+    private static string AreaText(string? filter) => AreaFilter.Parse(filter).Count is var n && n == 0 ? "everywhere" : $"{n} parishes";
+
     public static void MapDiagnostics(this IEndpointRouteBuilder endpoints) =>
         endpoints.MapGet("/internal/diag", async (HttpContext context, IConfiguration config, IHostEnvironment env, TrustedProxies trusted, IndexingPolicy policy,
-            TenantResolver resolver, IOptionsMonitor<TenancyOptions> tenancy, IOptionsMonitor<AdminOptions> admin, IDbContextFactory<SearchDbContext> factory) =>
+            TenantResolver resolver, IOptionsMonitor<TenancyOptions> tenancy, IOptionsMonitor<AdminOptions> admin, IDbContextFactory<SearchDbContext> factory,
+            SourceCutover cutover) =>
         {
             if (!InternalEndpoints.HasValidToken(context)) return Results.NotFound();
 
@@ -33,6 +37,7 @@ public static class Diagnostics
 
             var kinds = new List<string>();
             var sources = new List<string>();
+            var cutoverText = "unknown";
             int applied = -1, pending = -1;
             TenantContext? tenantContext = null;
             try
@@ -47,12 +52,14 @@ public static class Diagnostics
                 tenantContext = resolved.Context;
 
                 var rows = await db.ListingSources.AsNoTracking().OrderBy(s => s.Code)
-                    .Select(s => new { s.Id, s.Code, s.LastSuccessfulSyncUtc, HasError = s.LastError != null && s.LastError != "" }).ToListAsync(context.RequestAborted);
+                    .Select(s => new { s.Id, s.Code, s.LastSuccessfulSyncUtc, s.Enabled, Running = s.SyncLockUtc != null, s.LastError, s.CountyOrParishFilter, s.SyncedCountyOrParishFilter }).ToListAsync(context.RequestAborted);
+                cutoverText = (await cutover.PeekAsync(context.RequestAborted)).Describe();
                 foreach (var s in rows)
                 {
                     var count = await db.Listings.AsNoTracking().CountAsync(l => l.SourceId == s.Id && !l.Removed, context.RequestAborted);
                     var last = s.LastSuccessfulSyncUtc is { } t ? t.ToString("yyyy-MM-dd HH:mm:ss'Z'") : "never";
-                    sources.Add($"source {s.Code}: listings {count}, last success {last}, last error {(s.HasError ? "yes" : "no")}");
+                    sources.Add($"source {s.Code}: listings {count}, last success {last}, last error {(string.IsNullOrEmpty(s.LastError) ? "no" : "yes")}, enabled {(s.Enabled ? "yes" : "no")}, running {(s.Running ? "yes" : "no")}, area {AreaText(s.CountyOrParishFilter)}{(AreaFilter.Same(s.CountyOrParishFilter, s.SyncedCountyOrParishFilter) ? "" : " (change pending)")}");
+                    if (!string.IsNullOrEmpty(s.LastError)) sources.Add($"source {s.Code} error: {s.LastError.ReplaceLineEndings(" ")}");
                 }
             }
             catch (Exception)
@@ -84,6 +91,7 @@ public static class Diagnostics
                 $"migrations applied: {applied}",
                 $"pending: {pending}"
             };
+            lines.Insert(lines.Count, $"cutover: {cutoverText}");
             lines.AddRange(sources);
 
             context.Response.Headers.CacheControl = "no-store";

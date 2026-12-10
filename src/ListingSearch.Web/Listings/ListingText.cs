@@ -8,6 +8,9 @@ public static class ListingText
     private static readonly CultureInfo Us = CultureInfo.GetCultureInfo("en-US");
 
     public static string Price(decimal price) => price.ToString("C0", Us);
+
+    /// <summary>A rental's price is a monthly rent: "$1,200/mo".</summary>
+    public static string Price(decimal price, bool rental) => rental ? Price(price) + "/mo" : Price(price);
     public static string Number(int value) => value.ToString("N0", Us);
     public static string Acres(decimal value) => value.ToString("0.##", Us);
     public static string Baths(decimal value) => value.ToString("0.#", Us);

@@ -14,6 +14,7 @@ public sealed class ScriptedProvider : IListingProvider
     public List<string>? Keys { get; set; }
     public List<OpenHouseRecord> OpenHouses { get; set; } = [];
     public int? ThrowOnPage { get; set; }
+    public bool ThrowCap { get; set; }
     public bool FailOpenHouses { get; set; }
     public bool FailKeys { get; set; }
     public TaskCompletionSource? Gate { get; set; }
@@ -30,6 +31,7 @@ public sealed class ScriptedProvider : IListingProvider
         for (var page = 1; page <= Pages.Count; page++)
         {
             if (ThrowOnPage == page) throw new InvalidOperationException("The feed failed on page " + page);
+            if (ThrowCap) throw new ListingSearch.Web.Listings.Reso.FeedRequestCapException("The daily request cap was reached.");
             yield return new ListingBatch(Pages[page - 1], 1);
         }
     }
@@ -361,13 +363,15 @@ public sealed class SyncTests : IDisposable
     }
 
     [Fact]
-    public async Task A_lock_not_refreshed_for_two_hours_is_taken_over()
+    public async Task A_lock_not_refreshed_for_thirty_minutes_is_taken_over()
     {
         await using (var db = _db.CreateDbContext())
-            await db.ListingSources.ExecuteUpdateAsync(s => s.SetProperty(x => x.SyncLockUtc, Noon.UtcDateTime.AddHours(-1)));
+            await db.ListingSources.ExecuteUpdateAsync(s => s.SetProperty(x => x.SyncLockUtc, Noon.UtcDateTime));
         var feed = new ScriptedProvider { Pages = [[Rec("A", Noon.UtcDateTime.AddHours(-3))]] };
         Assert.Equal(SyncOutcome.AlreadyRunning, (await Service(feed).SyncSourceAsync(_sourceId)).Outcome);
-        _time.Advance(TimeSpan.FromHours(2));
+        _time.Advance(TimeSpan.FromMinutes(10));
+        Assert.Equal(SyncOutcome.AlreadyRunning, (await Service(feed).SyncSourceAsync(_sourceId)).Outcome);
+        _time.Advance(TimeSpan.FromMinutes(21));
         Assert.Equal(SyncOutcome.Success, (await Service(feed).SyncSourceAsync(_sourceId)).Outcome);
     }
 
@@ -380,5 +384,105 @@ public sealed class SyncTests : IDisposable
             await db.ListingSources.ExecuteUpdateAsync(s => s.SetProperty(x => x.Enabled, false));
         Assert.Equal(SyncOutcome.Skipped, (await Sample().SyncSourceAsync(_sourceId)).Outcome);
         Assert.Empty(await Sample().SyncAllAsync(force: true));
+    }
+}
+
+/// <summary>Retry timing after a failed pass (L10-S, S5).</summary>
+public sealed class SyncRetryTests : IDisposable
+{
+    private static readonly DateTimeOffset Noon = new(2026, 12, 8, 12, 0, 0, TimeSpan.Zero);
+    private readonly TestDb _db = new();
+    private readonly FakeTimeProvider _time = new(Noon);
+
+    public SyncRetryTests()
+    {
+        using var db = _db.CreateDbContext();
+        db.ListingSources.Add(new ListingSource { Code = "x", Name = "X", ProviderKind = ListingProviderKind.Sample, MediaMode = MediaMode.LocalFile, DisplayableStatuses = "Active" });
+        db.SaveChanges();
+    }
+
+    public void Dispose() => _db.Dispose();
+
+    private ListingSyncService Service(ScriptedProvider feed) => new(_db, [feed], _time, NullLogger<ListingSyncService>.Instance);
+
+    private static ListingRecord Rec() => new() { ListingKey = "A", ListingId = "A", StandardStatus = "Active", ListPrice = 1, ModificationTimestamp = Noon.UtcDateTime.AddHours(-1) };
+
+    [Fact]
+    public async Task A_failed_pass_is_retried_after_fifteen_minutes_not_before()
+    {
+        var feed = new ScriptedProvider { Pages = [[Rec()]], ThrowOnPage = 1 };
+        var service = Service(feed);
+        Assert.Equal(SyncOutcome.Failed, Assert.Single(await service.SyncAllAsync(force: false)).Outcome);
+        _time.Advance(TimeSpan.FromMinutes(14));
+        Assert.Empty(await service.SyncAllAsync(force: false));
+        _time.Advance(TimeSpan.FromMinutes(2));
+        Assert.Single(await service.SyncAllAsync(force: false));
+    }
+
+    [Fact]
+    public async Task A_pass_ended_by_the_daily_cap_is_not_retried_early()
+    {
+        var feed = new ScriptedProvider { Pages = [[Rec()]], ThrowCap = true };
+        var service = Service(feed);
+        Assert.Equal(SyncOutcome.Failed, Assert.Single(await service.SyncAllAsync(force: false)).Outcome);
+        _time.Advance(TimeSpan.FromMinutes(20));
+        Assert.Empty(await service.SyncAllAsync(force: false));
+        _time.Advance(TimeSpan.FromMinutes(41));
+        Assert.Single(await service.SyncAllAsync(force: false));
+    }
+
+    [Fact]
+    public async Task A_successful_pass_waits_the_full_interval()
+    {
+        var feed = new ScriptedProvider { Pages = [[Rec()]] };
+        var service = Service(feed);
+        Assert.Equal(SyncOutcome.Success, Assert.Single(await service.SyncAllAsync(force: false)).Outcome);
+        _time.Advance(TimeSpan.FromMinutes(16));
+        Assert.Empty(await service.SyncAllAsync(force: false));
+        _time.Advance(TimeSpan.FromMinutes(45));
+        Assert.Single(await service.SyncAllAsync(force: false));
+    }
+
+    // ---- Listing area (L10-A) ----
+
+    private async Task SetAreaAsync(string? filter)
+    {
+        await using var db = _db.CreateDbContext();
+        await db.ListingSources.ExecuteUpdateAsync(s => s.SetProperty(x => x.CountyOrParishFilter, filter));
+    }
+
+    [Fact]
+    public async Task A_pending_area_change_makes_the_source_due_before_its_interval()
+    {
+        var feed = new ScriptedProvider { Pages = [[Rec()]] };
+        var service = Service(feed);
+        Assert.Equal(SyncOutcome.Success, Assert.Single(await service.SyncAllAsync(force: false)).Outcome);
+        _time.Advance(TimeSpan.FromMinutes(2));
+        Assert.Empty(await service.SyncAllAsync(force: false));
+        await SetAreaAsync("Terrebonne");
+        var pass = Assert.Single(await service.SyncAllAsync(force: false));
+        Assert.Equal(SyncOutcome.Success, pass.Outcome);
+        _time.Advance(TimeSpan.FromMinutes(2));
+        Assert.Empty(await service.SyncAllAsync(force: false));   // the area is now synced
+    }
+
+    [Fact]
+    public async Task A_pending_area_change_does_not_hurry_a_source_whose_last_pass_failed_or_stopped_at_the_cap()
+    {
+        var failing = new ScriptedProvider { Pages = [[Rec()]], ThrowOnPage = 1 };
+        var service = Service(failing);
+        await SetAreaAsync("Terrebonne");
+        Assert.Equal(SyncOutcome.Failed, Assert.Single(await service.SyncAllAsync(force: false)).Outcome);
+        _time.Advance(TimeSpan.FromMinutes(5));
+        Assert.Empty(await service.SyncAllAsync(force: false));       // under 15 minutes
+        _time.Advance(TimeSpan.FromMinutes(11));
+        Assert.Single(await service.SyncAllAsync(force: false));       // the ordinary retry
+
+        var capped = new ScriptedProvider { Pages = [[Rec()]], ThrowCap = true };
+        var cappedService = Service(capped);
+        _time.Advance(TimeSpan.FromHours(2));
+        Assert.Single(await cappedService.SyncAllAsync(force: false)); // interval elapsed; the pass stops at the cap
+        _time.Advance(TimeSpan.FromMinutes(20));
+        Assert.Empty(await cappedService.SyncAllAsync(force: false));
     }
 }

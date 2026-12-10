@@ -25,13 +25,13 @@ public class ResoSyncTests : IDisposable
     private ListingSyncService Service(Dictionary<string, string?>? extra = null) =>
         new(_db, [new ResoWebApiProvider(new HandlerClients(_handler), ResoProviderTests.Config(extra), _time, _providerLog, (_, _) => Task.CompletedTask)], _time, _syncLog);
 
-    private async Task<int> AddRoamAsync(DateTime? cursor = null)
+    private async Task<int> AddRoamAsync(DateTime? cursor = null, string? filter = null, string? synced = null)
     {
         await using var db = _db.CreateDbContext();
         var source = new ListingSource
         {
             Code = "roam", Name = "ROAM MLS", ProviderKind = ListingProviderKind.ResoWebApi, Enabled = true, MediaMode = MediaMode.RemoteUrl,
-            DisplayableStatuses = "Active,Pending", ModificationCursorUtc = cursor
+            DisplayableStatuses = "Active,Pending", ModificationCursorUtc = cursor, CountyOrParishFilter = filter, SyncedCountyOrParishFilter = synced
         };
         db.ListingSources.Add(source);
         await db.SaveChangesAsync();
@@ -119,6 +119,101 @@ public class ResoSyncTests : IDisposable
         Assert.Equal(SyncOutcome.Failed, result.Outcome);
         Assert.Contains("Sources:roam:AccessToken is not set", result.Error);
         Assert.Empty(_handler.Requests);
+    }
+
+    // ---- Listing area (L10-A) ----
+
+    private static Listing Stored(int sourceId, string key, string? parish) => new()
+    {
+        SourceId = sourceId, ListingKey = key, ListingId = key, StandardStatus = "Active", ListPrice = 1, ModificationTimestamp = new DateTime(2026, 1, 1),
+        TypeBucket = "house", AddressSlug = "", CountyOrParish = parish,
+        Media = [new ListingMedia { Order = 0, Url = "https://photos.example.com/" + key + ".jpg" }]
+    };
+
+    [Fact]
+    public async Task An_area_with_nothing_synced_loads_in_full_then_records_the_area_and_the_cursor()
+    {
+        var id = await AddRoamAsync(filter: "Terrebonne,Lafourche");
+        var result = await Service().SyncSourceAsync(id);
+        Assert.Equal(SyncOutcome.Success, result.Outcome);
+        Assert.DoesNotContain("ModificationTimestamp ge", _handler.Requests[0].Query);
+        Assert.Contains("(CountyOrParish eq 'Lafourche' or CountyOrParish eq 'Terrebonne')", _handler.Requests[0].Query);
+        Assert.Contains("The listing area changed; the new area was loaded in full.", result.Error);
+        await using var db = _db.CreateDbContext();
+        var source = await db.ListingSources.SingleAsync();
+        Assert.Equal("Lafourche,Terrebonne", source.SyncedCountyOrParishFilter);
+        Assert.NotNull(source.ModificationCursorUtc);
+        Assert.NotNull(source.LastReconcileUtc);
+    }
+
+    [Fact]
+    public async Task Narrowing_the_area_deletes_the_listings_outside_it_with_their_media_and_reconcile_is_not_blocked()
+    {
+        var id = await AddRoamAsync(cursor: new DateTime(2026, 7, 1, 0, 0, 0, DateTimeKind.Utc), filter: "Terrebonne", synced: "Orleans,Terrebonne");
+        await using (var db = _db.CreateDbContext())
+        {
+            for (var n = 0; n < 8; n++) db.Listings.Add(Stored(id, "OUT" + n, n == 0 ? null : "Orleans"));
+            db.Listings.Add(Stored(id, "EXKEY0000000000001", "Terrebonne"));
+            db.Listings.Add(Stored(id, "EXKEY0000000000002", "Terrebonne"));
+            await db.SaveChangesAsync();
+        }
+        var result = await Service().SyncSourceAsync(id);
+        Assert.Equal(SyncOutcome.Success, result.Outcome);
+        Assert.Contains("8 listing(s) outside the area were deleted.", result.Error);
+        Assert.DoesNotContain("Reconcile skipped", result.Error);
+        await using var check = _db.CreateDbContext();
+        Assert.Empty(await check.Listings.Where(l => l.ListingKey.StartsWith("OUT")).ToListAsync());
+        Assert.Equal(0, await check.ListingMedia.CountAsync(m => m.Url.Contains("/OUT")));
+        Assert.Equal(3, await check.Listings.CountAsync(l => !l.Removed));   // EXKEY1, 2 and 5 are Terrebonne; 4 (Lafourche) is out
+        var source = await check.ListingSources.SingleAsync();
+        Assert.Equal("Terrebonne", source.SyncedCountyOrParishFilter);
+        Assert.NotNull(source.LastReconcileUtc);
+        Assert.Contains("(CountyOrParish eq 'Terrebonne')", _handler.Requests[0].Query);
+        Assert.DoesNotContain("ModificationTimestamp ge", _handler.Requests[0].Query);   // the cursor was ignored
+    }
+
+    [Fact]
+    public async Task Widening_to_everywhere_sends_no_lower_bound_and_the_synced_area_becomes_null()
+    {
+        var id = await AddRoamAsync(cursor: new DateTime(2026, 7, 1, 0, 0, 0, DateTimeKind.Utc), filter: null, synced: "Terrebonne");
+        var result = await Service().SyncSourceAsync(id);
+        Assert.Equal(SyncOutcome.Success, result.Outcome);
+        Assert.DoesNotContain("ModificationTimestamp ge", _handler.Requests[0].Query);
+        Assert.DoesNotContain("CountyOrParish eq", _handler.Requests[0].Query);
+        await using var db = _db.CreateDbContext();
+        Assert.Null((await db.ListingSources.SingleAsync()).SyncedCountyOrParishFilter);
+        Assert.Equal(4, await db.Listings.CountAsync());
+    }
+
+    [Fact]
+    public async Task A_failed_pass_for_a_changed_area_leaves_the_cursor_and_the_synced_area_alone()
+    {
+        var cursor = new DateTime(2026, 7, 1, 0, 0, 0, DateTimeKind.Utc);
+        var id = await AddRoamAsync(cursor, filter: "Terrebonne", synced: "Lafourche");
+        _handler.Override = (_, _) => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+        Assert.Equal(SyncOutcome.Failed, (await Service().SyncSourceAsync(id)).Outcome);
+        await using var db = _db.CreateDbContext();
+        var source = await db.ListingSources.SingleAsync();
+        Assert.Equal((cursor, "Lafourche"), (source.ModificationCursorUtc, source.SyncedCountyOrParishFilter));
+    }
+
+    [Fact]
+    public async Task An_unchanged_area_sends_the_cursor_as_the_lower_bound()
+    {
+        var id = await AddRoamAsync(cursor: new DateTime(2026, 7, 1, 0, 0, 0, DateTimeKind.Utc), filter: "Terrebonne,Lafourche", synced: "lafourche,Terrebonne");
+        var result = await Service().SyncSourceAsync(id);
+        Assert.Equal(SyncOutcome.Success, result.Outcome);
+        Assert.Contains("ModificationTimestamp ge 2026-07-01T00:00:00Z", _handler.Requests[0].Query);
+        Assert.DoesNotContain("area changed", result.Error ?? "");
+    }
+
+    [Fact]
+    public async Task Records_outside_the_area_are_left_out_and_counted_in_the_note_when_the_feed_does_not_filter()
+    {
+        var id = await AddRoamAsync(filter: "Lafourche");
+        var result = await Service(new() { ["Sources:roam:FiltersByCounty"] = "false" }).SyncSourceAsync(id);
+        Assert.Equal(1, result.Inserted);
+        Assert.Contains("3 listing(s) outside the chosen parishes were left out.", result.Error);
     }
 }
 

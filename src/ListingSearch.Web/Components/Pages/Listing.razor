@@ -16,7 +16,7 @@
             <script type="module" src="@Assets["js/gallery.js"]"></script>
             <meta property="og:type" content="website" />
             <meta property="og:site_name" content="@tenant.Name" />
-            <meta property="og:title" content="@(TitleText(l) + " · " + ListingText.Price(l.Price))" />
+            <meta property="og:title" content="@(TitleText(l) + " · " + ListingText.Price(l.Price, l.IsRental))" />
             <meta property="og:description" content="@Description(l)" />
             <meta property="og:url" content="@Urls.CanonicalListing(l.ListingId)" />
             @if (l.Photos.Count > 0)
@@ -32,7 +32,7 @@
                 {
                     <p class="listing__city">@cityLine</p>
                 }
-                <p class="listing__price">@ListingText.Price(l.Price) <span class="@(l.Status.Equals("Active", StringComparison.OrdinalIgnoreCase) ? "badge badge--active" : "badge")">@l.Status</span></p>
+                <p class="listing__price">@ListingText.Price(l.Price, l.IsRental) <span class="@(l.Status.Equals("Active", StringComparison.OrdinalIgnoreCase) ? "badge badge--active" : "badge")">@l.Status</span></p>
                 <p class="listing__mls muted">@l.IdLabel @l.ListingId</p>
             </header>
 

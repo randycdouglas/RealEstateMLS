@@ -7,7 +7,7 @@ namespace ListingSearch.Web.Listings;
 /// <summary>What a results card shows. Withheld addresses are already removed here.</summary>
 public sealed record ListingCardModel(
     string ListingId, string Slug, decimal Price, string Status, string? Street, string? CityLine, bool AddressWithheld,
-    int? Beds, decimal? Baths, int? Sqft, decimal? LotAcres, string? PhotoUrl, AttributionModel Attribution);
+    int? Beds, decimal? Baths, int? Sqft, decimal? LotAcres, string? PhotoUrl, AttributionModel Attribution, bool IsRental = false);
 
 /// <summary>SettingUp: no source has synced yet. Unavailable: every synced source is older than its maximum data age (LS 8). Ready: results may be shown.</summary>
 public enum SearchState { SettingUp, Unavailable, Ready }
@@ -56,7 +56,7 @@ public sealed class ListingSearchService(IDbContextFactory<SearchDbContext> fact
             {
                 l.ListingId, l.AddressSlug, l.ListPrice, l.StandardStatus, l.StreetNumber, l.StreetName, l.UnitNumber, l.UnparsedAddress,
                 l.City, l.StateOrProvince, l.PostalCode, l.InternetAddressDisplayYN, l.BedroomsTotal, l.BathroomsTotalDecimal, l.LivingArea, l.LotSizeAcres, l.PrimaryPhotoUrl,
-                l.SourceId, l.ListOfficeName, l.ListAgentFullName, l.ListOfficePhone, l.ListAgentPreferredPhone, l.ListAgentEmail
+                l.SourceId, l.ListOfficeName, l.ListAgentFullName, l.ListOfficePhone, l.ListAgentPreferredPhone, l.ListAgentEmail, l.TypeBucket
             })
             .ToListAsync(ct);
 
@@ -65,7 +65,7 @@ public sealed class ListingSearchService(IDbContextFactory<SearchDbContext> fact
             r.InternetAddressDisplayYN ? ListingText.Street(r.StreetNumber, r.StreetName, r.UnitNumber, r.UnparsedAddress) : null,
             ListingText.CityLine(r.City, r.StateOrProvince, r.PostalCode), !r.InternetAddressDisplayYN,
             r.BedroomsTotal, r.BathroomsTotalDecimal, r.LivingArea, r.LotSizeAcres, r.PrimaryPhotoUrl,
-            AttributionFor(tenantSources.FirstOrDefault(s => s.Id == r.SourceId), r.ListOfficeName, r.ListAgentFullName, r.ListOfficePhone, r.ListAgentPreferredPhone, r.ListAgentEmail))).ToList();
+            AttributionFor(tenantSources.FirstOrDefault(s => s.Id == r.SourceId), r.ListOfficeName, r.ListAgentFullName, r.ListOfficePhone, r.ListAgentPreferredPhone, r.ListAgentEmail), r.TypeBucket == "rental")).ToList();
         return new SearchResult(SearchState.Ready, items, total, reachable, page, pages);
     }
 
@@ -80,6 +80,7 @@ public sealed class ListingSearchService(IDbContextFactory<SearchDbContext> fact
         await using var db = await factory.CreateDbContextAsync(ct);
         var rows = await Visible(db.Listings.AsNoTracking(), tenantSources, new SearchQuery())
             .Where(l => l.City != null && l.City != "")
+            .Where(l => l.TypeBucket != "rental")
             .GroupBy(l => l.City!)
             .Select(g => new { City = g.Key, Count = g.Count() })
             .OrderBy(g => g.City)
@@ -109,6 +110,7 @@ public sealed class ListingSearchService(IDbContextFactory<SearchDbContext> fact
         if (q.Beds is { } beds) l = l.Where(x => x.BedroomsTotal >= beds);
         if (q.Baths is { } baths) l = l.Where(x => x.BathroomsTotalDecimal >= baths);
         if (q.Type.Count > 0) { var types = q.Type.ToList(); l = l.Where(x => types.Contains(x.TypeBucket)); }
+        else l = l.Where(x => x.TypeBucket != "rental");   // no type chosen: for-sale results only; rentals appear under type=rental
         return l;
     }
 

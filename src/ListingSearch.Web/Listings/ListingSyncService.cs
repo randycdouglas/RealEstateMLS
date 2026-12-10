@@ -15,7 +15,9 @@ public sealed class ListingSyncService(IDbContextFactory<SearchDbContext> factor
 {
     public const int BatchSize = 200;
     public static readonly TimeSpan CursorOverlap = TimeSpan.FromMinutes(5);
-    public static readonly TimeSpan StaleLock = TimeSpan.FromHours(2);
+    public static readonly TimeSpan StaleLock = TimeSpan.FromMinutes(30);
+    /// <summary>A source whose last started pass did not succeed is retried after this long instead of after its full interval (never after a daily-cap stop).</summary>
+    public static readonly TimeSpan RetryAfterFailure = TimeSpan.FromMinutes(15);
     public static readonly TimeSpan ReconcileEvery = TimeSpan.FromHours(23);
     public static readonly TimeSpan PastOpenHouseKept = TimeSpan.FromDays(1);
 
@@ -24,16 +26,20 @@ public sealed class ListingSyncService(IDbContextFactory<SearchDbContext> factor
     /// <summary>Runs every enabled source whose interval has elapsed, or every enabled source when <paramref name="force"/> is true.</summary>
     public async Task<IReadOnlyList<SyncResult>> SyncAllAsync(bool force, CancellationToken ct = default)
     {
-        List<(int Id, DateTime? Started, int Interval)> sources;
+        List<(int Id, DateTime? Started, int Interval, DateTime? Succeeded, string? Error, string? Filter, string? Synced)> sources;
         await using (var db = await factory.CreateUnscopedAsync(ct))
         {
-            sources = (await db.ListingSources.AsNoTracking().Where(s => s.Enabled).Select(s => new { s.Id, s.LastSyncStartedUtc, s.SyncIntervalMinutes }).ToListAsync(ct))
-                .Select(s => (s.Id, s.LastSyncStartedUtc, s.SyncIntervalMinutes)).ToList();
+            sources = (await db.ListingSources.AsNoTracking().Where(s => s.Enabled).Select(s => new { s.Id, s.LastSyncStartedUtc, s.SyncIntervalMinutes, s.LastSuccessfulSyncUtc, s.LastError, s.CountyOrParishFilter, s.SyncedCountyOrParishFilter }).ToListAsync(ct))
+                .Select(s => (s.Id, s.LastSyncStartedUtc, s.SyncIntervalMinutes, s.LastSuccessfulSyncUtc, s.LastError, s.CountyOrParishFilter, s.SyncedCountyOrParishFilter)).ToList();
         }
         var results = new List<SyncResult>();
-        foreach (var (id, started, interval) in sources)
+        foreach (var (id, started, interval, succeeded, error, filter, synced) in sources)
         {
-            var due = force || started is null || Now - started.Value >= TimeSpan.FromMinutes(interval);
+            var failedLast = started is not null && (succeeded is null || succeeded < started)
+                && Now - started.Value >= RetryAfterFailure && !(error ?? "").StartsWith(nameof(Reso.FeedRequestCapException), StringComparison.Ordinal);
+            // A pending area change is due on the next poll, unless the last pass failed (then the retry rule above applies).
+            var areaDue = !AreaFilter.Same(filter, synced) && started is not null && succeeded is not null && succeeded >= started;
+            var due = force || started is null || Now - started.Value >= TimeSpan.FromMinutes(interval) || failedLast || areaDue;
             if (!due) continue;
             results.Add(await SyncSourceAsync(id, ct));
         }
@@ -44,17 +50,25 @@ public sealed class ListingSyncService(IDbContextFactory<SearchDbContext> factor
     {
         ListingSourceInfo info;
         DateTime? cursor, lastReconcile;
+        IReadOnlyList<string> area;
+        string? areaStored;
+        bool areaChanged;
         await using (var db = await factory.CreateUnscopedAsync(ct))
         {
             var source = await db.ListingSources.AsNoTracking().FirstOrDefaultAsync(s => s.Id == sourceId, ct);
             if (source is null) return new SyncResult("?", SyncOutcome.Skipped, Error: "No such source.");
             var todayStart = Now.Date;
             var requestsToday = await db.SyncRuns.Where(r => r.SourceId == sourceId && r.StartedUtc >= todayStart).SumAsync(r => r.Requests, ct);
+            area = AreaFilter.Parse(AreaFilter.Canonical(source.CountyOrParishFilter));
+            areaStored = AreaFilter.Canonical(source.CountyOrParishFilter);
+            areaChanged = !AreaFilter.Same(source.CountyOrParishFilter, source.SyncedCountyOrParishFilter);
             info = new ListingSourceInfo(source.Id, source.Code, source.Name, source.ProviderKind, source.MediaMode,
                 source.DisplayableStatuses.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries), source.IsSample,
-                source.SoldDisplayMonths, requestsToday);
+                source.SoldDisplayMonths, requestsToday, area);
             cursor = source.ModificationCursorUtc;
             lastReconcile = source.LastReconcileUtc;
+            // A different area: the cursor and the last reconcile describe another set of listings, so the new area is loaded in full.
+            if (areaChanged) { cursor = null; lastReconcile = null; }
             if (!source.Enabled) return new SyncResult(source.Code, SyncOutcome.Skipped);
         }
 
@@ -73,14 +87,14 @@ public sealed class ListingSyncService(IDbContextFactory<SearchDbContext> factor
             runId = run.Id;
         }
 
-        int fetched = 0, inserted = 0, updated = 0, removed = 0, requests = 0, skipped = 0;
+        int fetched = 0, inserted = 0, updated = 0, removed = 0, requests = 0, skipped = 0, excluded = 0, outOfArea = 0;
         var notes = new List<string>();
         try
         {
             // Incremental fetch: a two-ended window, upsert per batch. The cursor moves only after the stream is drained without error.
             await foreach (var batch in provider.FetchChangedAsync(info, cursor, started, ct))
             {
-                requests += batch.Requests; skipped += batch.Skipped;
+                requests += batch.Requests; skipped += batch.Skipped; excluded += batch.Excluded; outOfArea += batch.OutOfArea;
                 foreach (var chunk in batch.Listings.Chunk(BatchSize))
                 {
                     var (i, u) = await UpsertAsync(info, chunk, ct);
@@ -88,8 +102,24 @@ public sealed class ListingSyncService(IDbContextFactory<SearchDbContext> factor
                 }
                 await HeartbeatAsync(sourceId, ct);
             }
+            // A new area: listings outside it are deleted (a failure here fails the pass with the cursor and the synced area untouched).
+            if (areaChanged && area.Count > 0)
+            {
+                var deleted = await RemoveOutsideAreaAsync(sourceId, area, ct);
+                removed += deleted;
+                if (deleted > 0) notes.Add($"{deleted} listing(s) outside the area were deleted.");
+            }
+            if (areaChanged) notes.Insert(0, "The listing area changed; the new area was loaded in full.");
             await using (var db = await factory.CreateUnscopedAsync(ct))
-                await db.ListingSources.Where(s => s.Id == sourceId).ExecuteUpdateAsync(s => s.SetProperty(x => x.ModificationCursorUtc, started - CursorOverlap), ct);
+            {
+                var cursorUtc = started - CursorOverlap;
+                if (areaChanged)
+                    await db.ListingSources.Where(s => s.Id == sourceId).ExecuteUpdateAsync(s => s
+                        .SetProperty(x => x.ModificationCursorUtc, cursorUtc).SetProperty(x => x.SyncedCountyOrParishFilter, areaStored).SetProperty(x => x.LastReconcileUtc, (DateTime?)null), ct);
+                else
+                    await db.ListingSources.Where(s => s.Id == sourceId).ExecuteUpdateAsync(s => s
+                        .SetProperty(x => x.ModificationCursorUtc, cursorUtc).SetProperty(x => x.SyncedCountyOrParishFilter, areaStored), ct);
+            }
 
             // Open houses: a failing stream leaves the previous rows.
             try { await ReplaceOpenHousesAsync(info, provider, ct); }
@@ -124,6 +154,8 @@ public sealed class ListingSyncService(IDbContextFactory<SearchDbContext> factor
                 notes.Add($"{skipped} listing(s) were skipped because the feed hid or left out a required value (price, status or MLS number).");
                 log.LogWarning("Source {Source}: {Skipped} listing(s) skipped (masked or missing required value).", info.Code, skipped);
             }
+            if (outOfArea > 0) notes.Add($"{outOfArea} listing(s) outside the chosen parishes were left out.");
+            if (excluded > 0) notes.Add($"{excluded} listing(s) were left out by the source's property-type rule.");
             var finished = Now;
             var note = notes.Count == 0 ? null : string.Join(" ", notes);
             await FinishAsync(sourceId, runId, "Success", fetched, inserted, updated, removed, requests, note, finished, success: true, ct);
@@ -139,13 +171,37 @@ public sealed class ListingSyncService(IDbContextFactory<SearchDbContext> factor
         }
     }
 
+    /// <summary>
+    /// Hard-deletes stored listings whose parish is not in <paramref name="names"/> (soft removal would keep their media, and reconcile's half rule would refuse the volume).
+    /// Rows go in slices of 200; the database cascades media and open houses; the lock is refreshed after each slice.
+    /// </summary>
+    private async Task<int> RemoveOutsideAreaAsync(int sourceId, IReadOnlyList<string> names, CancellationToken ct)
+    {
+        var total = 0;
+        while (true)
+        {
+            int deleted;
+            await using (var db = await factory.CreateUnscopedAsync(ct))
+            {
+                db.Database.SetCommandTimeout(TimeSpan.FromSeconds(120));
+                var ids = await db.Listings.Where(l => l.SourceId == sourceId && (l.CountyOrParish == null || !names.Contains(l.CountyOrParish)))
+                    .OrderBy(l => l.Id).Select(l => l.Id).Take(200).ToListAsync(ct);
+                if (ids.Count == 0) break;
+                deleted = await db.Listings.Where(l => ids.Contains(l.Id)).ExecuteDeleteAsync(ct);
+            }
+            total += deleted;
+            await HeartbeatAsync(sourceId, ct);
+        }
+        return total;
+    }
+
     private static string Short(Exception ex)
     {
         var text = ex.GetType().Name + ": " + ex.Message;
         return text.Length <= 500 ? text : text[..500];
     }
 
-    /// <summary>Compare-and-set on the source row, so two instances cannot overlap. A lock not refreshed for two hours is taken over.</summary>
+    /// <summary>Compare-and-set on the source row, so two instances cannot overlap. A lock not refreshed for 30 minutes is taken over.</summary>
     private async Task<bool> TryLockAsync(int sourceId, DateTime now, CancellationToken ct)
     {
         var stale = now - StaleLock;

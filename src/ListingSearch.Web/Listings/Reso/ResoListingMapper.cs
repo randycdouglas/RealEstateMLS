@@ -11,9 +11,13 @@ public static class ResoListingMapper
     /// <summary>Why a record was not mapped. Counted by the provider, never fatal.</summary>
     public enum SkipReason { None, MissingKey, MissingMlsNumber, MissingStatus, MissingPrice, MissingModified }
 
-    public sealed record Result(ListingRecord? Record, SkipReason Skipped);
+    public sealed record Result(ListingRecord? Record, SkipReason Skipped)
+    {
+        /// <summary>Hosts of photo URLs left out because they are not in the source's MediaHosts list.</summary>
+        public IReadOnlyList<string> DroppedMediaHosts { get; init; } = [];
+    }
 
-    public static Result MapListing(ResoVendorProfile profile, JsonElement p)
+    public static Result MapListing(ResoVendorProfile profile, JsonElement p, IReadOnlySet<string>? mediaHosts = null)
     {
         string? T(string name, int max = int.MaxValue) => ResoValues.Text(profile, p, name, max);
 
@@ -28,6 +32,7 @@ public static class ResoListingMapper
         var modified = ResoValues.Utc(profile, p, "ModificationTimestamp");
         if (modified is null) return new Result(null, SkipReason.MissingModified);
 
+        var dropped = new List<string>();
         var record = new ListingRecord
         {
             ListingKey = key, ListingId = mls, StandardStatus = status,
@@ -60,9 +65,9 @@ public static class ResoListingMapper
             TaxAnnualAmount = ResoValues.Decimal(profile, p, "TaxAnnualAmount"), AssociationFee = ResoValues.Decimal(profile, p, "AssociationFee"),
             AssociationFeeFrequency = T("AssociationFeeFrequency", 30),
             Details = DetailsJson(profile, p),
-            Media = MapMedia(profile, p)
+            Media = MapMedia(profile, p, mediaHosts, dropped)
         };
-        return new Result(record, SkipReason.None);
+        return new Result(record, SkipReason.None) { DroppedMediaHosts = dropped };
     }
 
     /// <summary>An absent flag is true (the feed already filters); a present but masked or unreadable one is false.</summary>
@@ -83,7 +88,7 @@ public static class ResoListingMapper
         return bag.Count == 0 ? null : JsonSerializer.Serialize(bag);
     }
 
-    private static List<MediaRecord> MapMedia(ResoVendorProfile profile, JsonElement p)
+    private static List<MediaRecord> MapMedia(ResoVendorProfile profile, JsonElement p, IReadOnlySet<string>? mediaHosts, List<string> dropped)
     {
         var media = new List<MediaRecord>();
         if (!p.TryGetProperty("Media", out var array) || array.ValueKind != JsonValueKind.Array) return media;
@@ -94,6 +99,11 @@ public static class ResoListingMapper
             var category = ResoValues.Text(profile, item, "MediaCategory", 60);
             var isImage = category is null || category.Equals("Photo", StringComparison.OrdinalIgnoreCase) || category.Equals("Floor Plan", StringComparison.OrdinalIgnoreCase);
             var url = isImage ? HttpsOnly(ResoValues.Text(profile, item, "MediaURL", 500)) : null;
+            if (url is not null && mediaHosts is { Count: > 0 } && Uri.TryCreate(url, UriKind.Absolute, out var parsed) && !mediaHosts.Contains(parsed.Host))
+            {
+                dropped.Add(parsed.Host);
+                url = null;
+            }
             if (url is null) { index++; continue; }
             media.Add(new MediaRecord(ResoValues.Int(profile, item, "Order") ?? index, url, ResoValues.Text(profile, item, "ShortDescription", 300),
                 ResoValues.Int(profile, item, "ImageWidth"), ResoValues.Int(profile, item, "ImageHeight")));

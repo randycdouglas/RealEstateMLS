@@ -89,6 +89,8 @@ public class SearchDbContext(DbContextOptions<SearchDbContext> options) : DbCont
             e.Property(x => x.ProviderKind).HasConversion<string>().HasMaxLength(16);
             e.Property(x => x.MediaMode).HasConversion<string>().HasMaxLength(16);
             e.Property(x => x.LastError).HasMaxLength(1000);
+            e.Property(x => x.CountyOrParishFilter).HasMaxLength(2000);
+            e.Property(x => x.SyncedCountyOrParishFilter).HasMaxLength(2000);
             e.Property(x => x.DisplayableStatuses).HasMaxLength(200).IsRequired();
             e.Property(x => x.MlsDisplayName).HasMaxLength(200);
             e.Property(x => x.DisclaimerText).HasMaxLength(3000);

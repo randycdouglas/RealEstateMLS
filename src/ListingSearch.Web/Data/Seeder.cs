@@ -21,6 +21,10 @@ public sealed class Seeder(IDbContextFactory<SearchDbContext> factory, IConfigur
     public const string BeautifulDaySourcesSet = "beautifulday-sources-1";
     public const string DemoSourcesSet = "demo-sources-1";
     public const string SampleComplianceSet = "sample-houma-compliance-1";
+    public const string BeautifulDayContactSet = "beautifulday-contact-1";
+    public const string RoamAreaSet = "roam-area-1";
+    /// <summary>The listing area a new ROAM source starts with: the four parishes the brokerage serves (L10-A). The owner changes it in the BDR admin.</summary>
+    public const string LocalParishes = "Assumption,Lafourche,St. Mary,Terrebonne";
 
     /// <summary>The logo file kept in this repository, relative to the content root.</summary>
     public const string BeautifulDayLogoPath = "Data/Seed/tenants/beautifulday/logo.webp";
@@ -73,12 +77,13 @@ public sealed class Seeder(IDbContextFactory<SearchDbContext> factory, IConfigur
                 DisplayableStatuses = "Active,Pending",       // 18.3.12: never Expired, Canceled, Hold or Withdrawn
                 MaxDataAgeHours = 12,                          // 18.2.5: refresh at least every 12 hours
                 MaxResultsPerSearch = 500,                     // 18.3.9: never capped below 500
+                CountyOrParishFilter = LocalParishes,
                 MlsDisplayName = "ROAM MLS", ShowLastUpdated = true,
                 AttributionOnResults = AttributionLevel.OfficeAndAgent, AttributionOnDetail = AttributionLevel.OfficeAgentAndPhone,   // 18.2.12, 18.3.4
                 ShowSourceOnListings = true,                   // 18.3.7
                 RequireBrokerageNameOnEveryPage = true,        // 18.2.7
                 ShowFairHousingMark = true,
-                DisclaimerText = "IDX information is provided exclusively for consumers' personal, non-commercial use and may not be used for any purpose other than to identify prospective properties consumers may be interested in purchasing.\nInformation is deemed reliable but is not guaranteed accurate by {MlsName}.\nListing data last updated {LastUpdated}."
+                DisclaimerText = "IDX information is provided exclusively for consumers' personal, non-commercial use and may not be used for any purpose other than to identify prospective properties consumers may be interested in purchasing.\nInformation is deemed reliable but is not guaranteed accurate by {MlsName}."
             });
         await db.SaveChangesAsync(ct);
 
@@ -86,6 +91,8 @@ public sealed class Seeder(IDbContextFactory<SearchDbContext> factory, IConfigur
         await ApplyBeautifulDayBrandSetAsync(db, ct);
         if (demo) await ApplyDemoBrandSetAsync(db, ct);
         await ApplySampleComplianceSetAsync(db, ct);
+        await ApplyRoamAreaSetAsync(db, ct);
+        await ApplyContactSetAsync(db, ct);
         await ApplySourcesSetAsync(db, BeautifulDaySourcesSet, BeautifulDayKey, ct);
         if (demo) await ApplySourcesSetAsync(db, DemoSourcesSet, DemoKey, ct);
 
@@ -170,6 +177,28 @@ public sealed class Seeder(IDbContextFactory<SearchDbContext> factory, IConfigur
             source.AttributionOnDetail = AttributionLevel.OfficeAndAgent;
             source.ShowListingIdLabel = "Listing #";
         }
+        await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>The ROAM source's default listing area, once: set only where the filter is still blank, so an owner's later choice (even "everywhere") is never overwritten.</summary>
+    private async Task ApplyRoamAreaSetAsync(SearchDbContext db, CancellationToken ct)
+    {
+        if (!await BeginSetAsync(db, RoamAreaSet, ct)) return;
+        var source = await db.ListingSources.FirstOrDefaultAsync(s => s.Code == RoamSourceCode, ct);
+        if (source is not null && string.IsNullOrWhiteSpace(source.CountyOrParishFilter)) source.CountyOrParishFilter = LocalParishes;
+        await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>The brokerage office phone and email for the footer, from <c>Seed:TenantContact:beautifulday:Phone</c> and <c>:Email</c>. Recorded only when at least one is non-blank; fills only columns still blank.</summary>
+    private async Task ApplyContactSetAsync(SearchDbContext db, CancellationToken ct)
+    {
+        var phone = (config["Seed:TenantContact:" + BeautifulDayKey + ":Phone"] ?? "").Trim();
+        var email = (config["Seed:TenantContact:" + BeautifulDayKey + ":Email"] ?? "").Trim();
+        if (phone.Length == 0 && email.Length == 0) return;
+        if (!await BeginSetAsync(db, BeautifulDayContactSet, ct)) return;
+        var tenant = await db.Tenants.FirstAsync(t => t.Key == BeautifulDayKey, ct);
+        if (phone.Length > 0 && string.IsNullOrWhiteSpace(tenant.Phone)) tenant.Phone = phone;
+        if (email.Length > 0 && string.IsNullOrWhiteSpace(tenant.Email)) tenant.Email = email;
         await db.SaveChangesAsync(ct);
     }
 

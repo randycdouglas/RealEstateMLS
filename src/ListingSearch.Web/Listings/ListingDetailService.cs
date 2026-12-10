@@ -19,7 +19,7 @@ public sealed record ListingDetailModel(
     int? Beds, decimal? Baths, int? Sqft, decimal? LotAcres, int? YearBuilt,
     IReadOnlyList<string> Tags, string? Remarks, double? Latitude, double? Longitude,
     IReadOnlyList<PhotoModel> Photos, IReadOnlyList<OpenHouseModel> OpenHouses, IReadOnlyList<DetailSection> Sections,
-    AttributionModel Attribution, string IdLabel);
+    AttributionModel Attribution, string IdLabel, bool IsRental = false);
 
 /// <summary>Detail lookups (LS 7.1): by MLS number, within the current tenant's sources only, through the same visibility filter as results.</summary>
 public sealed class ListingDetailService(IDbContextFactory<SearchDbContext> factory, TenantSources sources, TimeProvider time)
@@ -77,7 +77,7 @@ public sealed class ListingDetailService(IDbContextFactory<SearchDbContext> fact
             tags, string.IsNullOrWhiteSpace(l.PublicRemarks) ? null : l.PublicRemarks.Trim(),
             withheld ? null : l.Latitude, withheld ? null : l.Longitude,
             photos, l.OpenHouses.Select(o => new OpenHouseModel(o.StartUtc, o.EndUtc, o.Remarks)).ToList(), Sections(l),
-            AttributionModel.For(source.AttributionOnDetail, l.ListOfficeName, l.ListAgentFullName, l.ListOfficePhone, l.ListAgentPreferredPhone, l.ListAgentEmail, source.ShowSource ? source.MlsName : null), source.ListingIdLabel);
+            AttributionModel.For(source.AttributionOnDetail, l.ListOfficeName, l.ListAgentFullName, l.ListOfficePhone, l.ListAgentPreferredPhone, l.ListAgentEmail, source.ShowSource ? source.MlsName : null), source.ListingIdLabel, l.TypeBucket == "rental");
     }
 
     private static readonly Regex Camel = new(@"(?<=[a-z0-9])(?=[A-Z])", RegexOptions.Compiled);

@@ -91,10 +91,31 @@ public class GuardTests
     }
 
     [Fact]
+    public void The_wake_workflow_uses_no_secret_and_names_only_the_site_host()
+    {
+        var text = File.ReadAllText(Path.Combine(RepoRoot.Path, ".github", "workflows", "wake.yml"));
+        Assert.DoesNotContain("secrets.", text, StringComparison.OrdinalIgnoreCase);
+        var hosts = Regex.Matches(text, @"https?://([^/\s]+)").Select(m => m.Groups[1].Value).Distinct().ToList();
+        Assert.Equal(["site116128.siteasp.net"], hosts);
+        Assert.Contains("permissions: {}", text);
+    }
+
+    [Fact]
     public void Gitignore_lists_required_entries()
     {
         var lines = File.ReadAllLines(Path.Combine(RepoRoot.Path, ".gitignore")).Select(l => l.Trim()).ToList();
         foreach (var entry in new[] { "appsettings.Local.json", "App_Data/", ".local/", "*.pubxml.user" })
             Assert.Contains(entry, lines);
+    }
+
+    [Fact]
+    public void No_tracked_settings_file_holds_a_settings_token_and_the_area_text_is_in_the_diag_endpoint()
+    {
+        var token = new Regex("\"SettingsToken\"\\s*:\\s*\"[^\"]+\"", RegexOptions.IgnoreCase);
+        foreach (var file in SourceFiles("appsettings*.json"))
+            Assert.False(token.IsMatch(File.ReadAllText(file)), $"{file}: non-empty SettingsToken");
+        var diag = File.ReadAllText(Path.Combine(RepoRoot.Path, "src", "ListingSearch.Web", "Common", "Diagnostics.cs"));
+        Assert.Contains("(change pending)", diag);
+        Assert.Contains("everywhere", diag);
     }
 }

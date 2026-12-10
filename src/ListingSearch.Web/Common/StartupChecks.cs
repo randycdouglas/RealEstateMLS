@@ -27,6 +27,10 @@ public static partial class StartupChecks
 
         if (string.IsNullOrWhiteSpace(config["Internal:JobToken"]))
             logger.LogWarning("Internal:JobToken is blank; /internal/diag and the internal jobs are disabled.");
+        if (!string.IsNullOrWhiteSpace(config["Internal:SettingsToken"]) && config["Internal:SettingsToken"]!.Length < InternalEndpoints.MinimumTokenLength)
+            logger.LogWarning("Internal:SettingsToken is shorter than {Minimum} characters; the listing-area endpoints will not accept it.", InternalEndpoints.MinimumTokenLength);
+        if (string.IsNullOrWhiteSpace(config["Cutover:Tenant"]) != string.IsNullOrWhiteSpace(config["Cutover:Source"]))
+            logger.LogWarning("Only one of Cutover:Tenant and Cutover:Source is set; the feed switch-over is off until both are.");
         foreach (var source in config.GetSection("Sources").GetChildren())
         {
             var token = source["AccessToken"];

@@ -331,4 +331,56 @@ public class ResoProviderTests
                 Assert.False(text.Contains(bad, StringComparison.OrdinalIgnoreCase), $"{Path.GetFileName(file)} contains {bad}");
         }
     }
+
+    // ---- Listing area (L10-A) ----
+
+    [Fact]
+    public void CountyFilter_names_one_or_four_parishes_doubles_an_apostrophe_and_is_null_for_none()
+    {
+        Assert.Equal("(CountyOrParish eq 'Terrebonne')", ResoRequests.CountyFilter(["Terrebonne"]));
+        Assert.Equal("(CountyOrParish eq 'Assumption' or CountyOrParish eq 'Lafourche' or CountyOrParish eq 'St. Mary' or CountyOrParish eq 'Terrebonne')",
+            ResoRequests.CountyFilter(["Assumption", "Lafourche", "St. Mary", "Terrebonne"]));
+        Assert.Equal("(CountyOrParish eq 'O''Brien')", ResoRequests.CountyFilter(["O'Brien"]));
+        Assert.Equal("(CountyOrParish eq 'Bad  or 1 eq 1')", ResoRequests.CountyFilter(["Bad ) or (1 eq 1"]));
+        Assert.Null(ResoRequests.CountyFilter([]));
+        Assert.Null(ResoRequests.CountyFilter(null));
+        Assert.Null(ResoRequests.CountyFilter([" ", ";"]));
+    }
+
+    [Fact]
+    public void And_joins_only_the_filters_that_exist()
+    {
+        Assert.Equal("a and b", ResoRequests.And("a", null, "b"));
+        Assert.Null(ResoRequests.And(null, " "));
+    }
+
+    [Fact]
+    public async Task With_an_area_both_requests_carry_the_parish_clause_and_without_one_neither_does()
+    {
+        const string clause = "and (CountyOrParish eq 'Lafourche' or CountyOrParish eq 'St. Mary')";
+        var area = Source() with { CountiesOrParishes = ["Lafourche", "St. Mary"] };
+        await All(Provider().FetchChangedAsync(area, null, To, default));
+        Assert.Contains(clause, _handler.Requests[0].Query);   // later pages follow the feed's own next link
+        _handler.Requests.Clear();
+        await All(Provider().FetchCurrentKeysAsync(area, default));
+        Assert.Contains("$select=ListingKey", _handler.Requests[0].Query);
+        Assert.Contains(clause, _handler.Requests[0].Query);
+
+        _handler.Requests.Clear();
+        await All(Provider().FetchChangedAsync(Source(), null, To, default));
+        Assert.DoesNotContain("CountyOrParish eq", _handler.Requests[0].Query);
+        _handler.Requests.Clear();
+        await All(Provider().FetchCurrentKeysAsync(Source(), default));
+        Assert.DoesNotContain("CountyOrParish eq", _handler.Requests[0].Query);
+    }
+
+    [Fact]
+    public async Task When_the_vendor_cannot_filter_by_county_no_clause_is_sent_and_the_guard_counts_the_records_it_drops()
+    {
+        var area = Source() with { CountiesOrParishes = ["Lafourche"] };
+        var batches = await All(Provider(new() { ["Sources:roam:FiltersByCounty"] = "false" }).FetchChangedAsync(area, null, To, default));
+        Assert.All(_handler.Requests, r => Assert.DoesNotContain("CountyOrParish eq", r.Query));
+        Assert.Equal(["EX100004"], batches.SelectMany(b => b.Listings).Select(l => l.ListingId).ToList());
+        Assert.Equal(3, batches.Sum(b => b.OutOfArea));   // three mapped Terrebonne records are outside a Lafourche-only area
+    }
 }

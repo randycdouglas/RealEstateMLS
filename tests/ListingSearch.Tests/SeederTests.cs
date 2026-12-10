@@ -40,7 +40,7 @@ public class SeederTests : IDisposable
         var first = await Counts();
         await seeder.RunAsync();
         Assert.Equal(first, await Counts());
-        Assert.Equal((2, 1, 6), first);   // two tenants, one domain, six seed sets (domains, two brand sets, the sample compliance set, two source sets)
+        Assert.Equal((2, 1, 7), first);   // two tenants, one domain, seven seed sets (domains, two brand sets, the sample compliance set, the roam area set, two source sets)
     }
 
     [Fact]
@@ -185,5 +185,41 @@ public class SeederTests : IDisposable
         var source = await check.ListingSources.SingleAsync(s => s.Code == "sample-houma");
         Assert.Equal(("Written by an administrator.", false), (source.DisclaimerText, source.ShowLastUpdated));
         Assert.True(await check.SeedSets.AnyAsync(s => s.Name == "sample-houma-compliance-1"));
+    }
+
+    // ---- Listing area (L10-A) ----
+
+    [Fact]
+    public async Task A_new_roam_row_starts_with_the_four_local_parishes()
+    {
+        await Seeder().RunAsync();
+        await using var db = _db.CreateDbContext();
+        var roam = await db.ListingSources.SingleAsync(s => s.Code == "roam");
+        Assert.Equal("Assumption,Lafourche,St. Mary,Terrebonne", roam.CountyOrParishFilter);
+        Assert.Equal(ListingSearch.Web.Data.Seeder.LocalParishes, roam.CountyOrParishFilter);
+        Assert.Null(roam.SyncedCountyOrParishFilter);
+        Assert.True(await db.SeedSets.AnyAsync(s => s.Name == "roam-area-1"));
+    }
+
+    [Fact]
+    public async Task A_blank_existing_roam_row_gets_the_parishes_once_and_a_later_null_stays_null()
+    {
+        await Seeder().RunAsync();
+        // The state of a production row that predates L10-A: the set is not recorded and the column is blank.
+        await using (var db = _db.CreateDbContext())
+        {
+            await db.SeedSets.Where(s => s.Name == "roam-area-1").ExecuteDeleteAsync();
+            await db.ListingSources.Where(x => x.Code == "roam").ExecuteUpdateAsync(s => s.SetProperty(x => x.CountyOrParishFilter, (string?)null));
+        }
+        await Seeder().RunAsync();
+        await using (var db = _db.CreateDbContext())
+            Assert.Equal(ListingSearch.Web.Data.Seeder.LocalParishes, (await db.ListingSources.SingleAsync(s => s.Code == "roam")).CountyOrParishFilter);
+
+        // The owner chooses everywhere; the next start leaves it.
+        await using (var db = _db.CreateDbContext())
+            await db.ListingSources.Where(x => x.Code == "roam").ExecuteUpdateAsync(s => s.SetProperty(x => x.CountyOrParishFilter, (string?)null));
+        await Seeder().RunAsync();
+        await using var check = _db.CreateDbContext();
+        Assert.Null((await check.ListingSources.SingleAsync(s => s.Code == "roam")).CountyOrParishFilter);
     }
 }

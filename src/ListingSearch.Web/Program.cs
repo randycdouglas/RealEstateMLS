@@ -37,6 +37,7 @@ builder.Services.AddHttpClient(ResoWebApiProvider.HttpClientName, c =>
 });
 builder.Services.AddSingleton<IListingProvider, ResoWebApiProvider>();
 builder.Services.AddSingleton<ListingSyncService>();
+builder.Services.AddSingleton<SourceCutover>();
 builder.Services.AddHostedService<ListingSyncBackgroundService>();
 builder.Services.AddSingleton<TenantResolver>();
 builder.Services.AddHttpContextAccessor();

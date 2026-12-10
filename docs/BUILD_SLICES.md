@@ -43,6 +43,7 @@ L14  Consumer accounts
 L15  Saved-search alerts (optional)
 L16  Hardening and SEO
 L17  Spark RESO Web API provider               (blocked until the ROAM key arrives; then it jumps the queue, after L5)
+L10-S Feed switch-over (sample to ROAM, configuration-driven)   (after L17; removed again when L10 lands)
 ```
 
 Slice ids are stable names, not positions: `B1` and `D1` are new, `L5` and `L6` swapped places, and `L17` may be built any time after `L5` once it is unblocked.
@@ -420,7 +421,7 @@ Acceptance:
 
 ## L17. Spark RESO Web API provider (ROAM MLS)
 
-**Blocked** until all three hold: the ROAM IDX data plan is approved and the key issued; FBS confirms the key has the replication role (LS Q2a); the owner has ROAM's IDX rules in hand (LS Q3 checklist). Design: LS section 5.5. Needs L2 and L5; needs L10 for the admin switch-over (without L10 the switch-over is a seed set written for the purpose; ask first).
+**Blocked** until all three hold: the ROAM IDX data plan is approved and the key issued; FBS confirms the key has the replication role (LS Q2a); the owner has ROAM's IDX rules in hand (LS Q3 checklist). Design: LS section 5.5. Needs L2 and L5; needs L10 for the admin switch-over (without L10 the switch-over is a seed set written for the purpose; ask first). The switch-over without admin is built as slice L10-S (below).
 
 Step 1, probe (may be released early by the owner, with the public demo token placed in user-secrets by the owner; nothing is committed from it):
 
@@ -442,3 +443,19 @@ Acceptance:
 - Guard test: no fixture file contains `Bearer `, `access_token` or an `Authorization` header, and no tracked settings file has a non-empty `AccessToken`.
 
 Out of scope: the native Spark API, OAuth sign-in flows, saved-search or contact syncing with Flexmls, sold-data (VOW) features.
+
+## L10-S. Feed switch-over (sample data to the ROAM MLS feed)
+
+Design: `L10_SWITCHOVER_DESIGN.md`. The "switch-over without admin" that L17 allows, built as a small configuration-driven switch (`Cutover:Tenant`, `Cutover:Source`, `Cutover:MinListings`) so it can wait for the first load and be reversed. No schema change.
+
+**Scope.** `SourceCutover` applied on every sync cycle; first load in-process; 30-minute stale lock and 15-minute retry after a failed pass; per-source `MediaHosts` allowlist and `ExcludePropertyTypes` (ingest rules; roam excludes nothing, rentals are kept); default search shows for-sale listings only and `type=rental` shows rentals with a monthly price; diagnostics lines for enabled, running, errors and cutover; `wake.yml`; `make-server-settings.ps1`, `watch-cutover.ps1`; schema check in `publish-prod.ps1`.
+
+**Acceptance.** The tests of design section 7 pass offline (`SourceCutoverTests`, `ProductionCutoverTests`, `SourceRuleTests`, `SyncRetryTests`, `RentalTests`, guards); with no token nothing visible changes; with the token the tenant switches after the first successful pass; pointing `Cutover:Source` back at `sample-houma` reverses it. When L10 lands it removes the `Cutover` section and this mechanism.
+
+## L10-A. Listing area (parish filter) for the ROAM feed
+
+Design: `L10A_LISTING_AREA_DESIGN.md` (search service half, section 2; the BDR admin page is section 4). Builds on L10-S.
+
+**Scope.** `ListingSource.CountyOrParishFilter` and `SyncedCountyOrParishFilter` (migration `SourceAreaFilter`); `AreaFilter`; a `CountyOrParish eq` clause joined to the status filter in changed-listing and key requests (`ResoVendorProfile.FiltersByCounty`); an ingest guard that drops records outside the area; a changed area makes the next pass a full load of the new area, deletes stored listings outside it and forces a reconcile; `GET/POST /internal/sources/{code}/area` behind `Internal:SettingsToken` (or the job token); seeded default of four parishes (`roam-area-1`); diagnostics `area` text; startup warning; `make-server-settings.ps1` adds the settings key and writes `bdr-search-settings.json`.
+
+**Acceptance.** `AreaFilterTests`, the new `ResoProviderTests`, `ResoSyncTests`, `SyncTests`, `InternalEndpointTests`, `SeederTests`, `DiagnosticsTests` and `GuardTests` cases pass offline; 0 build warnings.

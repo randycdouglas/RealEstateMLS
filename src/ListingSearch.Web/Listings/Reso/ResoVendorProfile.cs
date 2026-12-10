@@ -31,6 +31,8 @@ public sealed record ResoVendorProfile
     public int RetryAttempts { get; init; } = 3;
     public TimeSpan RetryBaseDelay { get; init; } = TimeSpan.FromSeconds(2);
     public int DefaultMaxRequestsPerDay { get; init; } = 2000;
+    /// <summary>Whether the feed accepts <c>CountyOrParish eq</c> in <c>$filter</c>. When it answers 400 for it, set false: the ingest guard then does the work (L10-A 2.4).</summary>
+    public bool FiltersByCounty { get; init; } = true;
     public string UserAgent { get; init; } = "ListingSearch/1.0";
     public TimeSpan Timeout { get; init; } = TimeSpan.FromSeconds(100);
 

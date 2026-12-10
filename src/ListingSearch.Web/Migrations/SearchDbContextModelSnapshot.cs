@@ -344,6 +344,10 @@ namespace ListingSearch.Web.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
 
+                    b.Property<string>("CountyOrParishFilter")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
                     b.Property<string>("DisclaimerText")
                         .HasMaxLength(3000)
                         .HasColumnType("nvarchar(3000)");
@@ -427,6 +431,10 @@ namespace ListingSearch.Web.Migrations
 
                     b.Property<DateTime?>("SyncLockUtc")
                         .HasColumnType("datetime2");
+
+                    b.Property<string>("SyncedCountyOrParishFilter")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
 
                     b.HasKey("Id");
 

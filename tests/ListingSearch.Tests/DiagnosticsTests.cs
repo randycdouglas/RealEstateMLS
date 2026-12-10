@@ -59,7 +59,10 @@ public sealed class DiagnosticsTests : IAsyncLifetime
         Assert.Contains("(writable)", text);
         Assert.Contains("pending: 0", text);
         Assert.Matches(@"migrations applied: [1-9]", text);
-        Assert.Matches(@"source sample-houma: listings \d+, last success \d{4}-\d\d-\d\d \d\d:\d\d:\d\dZ, last error no", text);
+        Assert.Matches(@"source sample-houma: listings \d+, last success \d{4}-\d\d-\d\d \d\d:\d\d:\d\dZ, last error no, enabled yes, running no, area everywhere", text);
+        Assert.Contains("cutover: beautifulday -> roam: waiting for token", text);
+        Assert.Contains("source roam: ", text);
+        Assert.Matches(@"source roam: .*, area 4 parishes \(change pending\)", text);
 
         Assert.DoesNotContain(_factory.ConnectionString, text);
         Assert.DoesNotContain(SearchFactory.TestToken, text);
