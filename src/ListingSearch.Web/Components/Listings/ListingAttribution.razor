@@ -1,0 +1,23 @@
+@if (Model is { IsEmpty: false } a)
+{
+    <p class="listing-attribution">
+        <span class="listing-attribution__office">Listed by @a.Office</span>
+        @if (a.Agent is not null)
+        {
+            <span class="listing-attribution__agent">, @a.Agent</span>
+        }
+        @if (a.Contact is not null)
+        {
+            <span class="listing-attribution__phone"> · @a.Contact</span>
+        }
+        @if (a.Source is not null)
+        {
+            <span class="listing-attribution__source"> · Source: @a.Source</span>
+        }
+    </p>
+}
+
+@code {
+    /// <summary>What the source's rule allows for this listing (<see cref="AttributionModel.For"/>); empty renders nothing.</summary>
+    [Parameter, EditorRequired] public AttributionModel Model { get; set; } = AttributionModel.None;
+}

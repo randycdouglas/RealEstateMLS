@@ -1,6 +1,7 @@
 using ListingSearch.Web.Common;
 using ListingSearch.Web.Data;
 using ListingSearch.Web.Listings;
+using ListingSearch.Web.Listings.Reso;
 using ListingSearch.Web.Tenancy;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.DataProtection.KeyManagement;
@@ -13,6 +14,13 @@ var builder = WebApplication.CreateBuilder(args);
 // Untracked per-machine/per-server secrets (connection string, job token, later admin, mail and feed tokens). Loaded last so it wins; never published.
 builder.Configuration.AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: true);
 
+// Development-only probe of the Spark feed (BUILD_SLICES L17 step 1): scripts/run-spark-probe.ps1. Runs instead of the web host and exits.
+if (args.Length > 0 && args[0] == SparkProbe.Command)
+{
+    Environment.ExitCode = await SparkProbe.RunAsync(builder.Configuration, builder.Environment, args, Console.Out);
+    return;
+}
+
 builder.Services.AddOptions<TenancyOptions>().BindConfiguration("Tenancy");
 builder.Services.AddOptions<AdminOptions>().BindConfiguration("Admin");
 
@@ -22,6 +30,12 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<MediaStore>();
 builder.Services.AddSingleton<Seeder>();
 builder.Services.AddSingleton<IListingProvider, SampleListingProvider>();
+builder.Services.AddHttpClient(ResoWebApiProvider.HttpClientName, c =>
+{
+    c.Timeout = ResoVendorProfile.Spark.Timeout;
+    c.DefaultRequestHeaders.UserAgent.ParseAdd(ResoVendorProfile.Spark.UserAgent);
+});
+builder.Services.AddSingleton<IListingProvider, ResoWebApiProvider>();
 builder.Services.AddSingleton<ListingSyncService>();
 builder.Services.AddHostedService<ListingSyncBackgroundService>();
 builder.Services.AddSingleton<TenantResolver>();

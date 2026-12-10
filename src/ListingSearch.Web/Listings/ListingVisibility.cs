@@ -10,23 +10,26 @@ namespace ListingSearch.Web.Listings;
 public static class ListingVisibility
 {
     /// <param name="statusesFor">The <c>StandardStatus</c> values wanted for a source; sources that end up with none contribute nothing.</param>
+    /// <remarks>A source's <see cref="SourceView.SoldCutoffUtc"/> further limits its closed listings to those that closed on or after the cutoff.</remarks>
     public static IQueryable<Listing> Visible(IQueryable<Listing> listings, IReadOnlyList<SourceView> tenantSources, Func<SourceView, IEnumerable<string>> statusesFor)
     {
         listings = listings.Where(l => !l.Removed && l.InternetEntireListingDisplayYN);
 
-        // Sources that allow the same statuses share one predicate.
+        // Sources that allow the same statuses and the same sold window share one predicate.
         var groups = tenantSources
-            .Select(s => (s.Id, Statuses: statusesFor(s).ToList()))
+            .Select(s => (s.Id, s.SoldCutoffUtc, Statuses: statusesFor(s).ToList()))
             .Where(s => s.Statuses.Count > 0)
-            .GroupBy(s => string.Join("|", s.Statuses.Order()))
-            .Select(g => (Ids: g.Select(s => s.Id).ToList(), Statuses: g.First().Statuses))
+            .GroupBy(s => string.Join("|", s.Statuses.Order()) + "@" + s.SoldCutoffUtc?.ToString("O"))
+            .Select(g => (Ids: g.Select(s => s.Id).ToList(), Statuses: g.First().Statuses, Cutoff: g.First().SoldCutoffUtc))
             .ToList();
         if (groups.Count == 0) return listings.Where(_ => false);
 
         Expression<Func<Listing, bool>>? any = null;
-        foreach (var (ids, statuses) in groups)
+        foreach (var (ids, statuses, cutoff) in groups)
         {
-            Expression<Func<Listing, bool>> one = l => ids.Contains(l.SourceId) && statuses.Contains(l.StandardStatus);
+            Expression<Func<Listing, bool>> one = cutoff is { } since && statuses.Contains("Closed")
+                ? l => ids.Contains(l.SourceId) && statuses.Contains(l.StandardStatus) && (l.StandardStatus != "Closed" || l.CloseDate >= since)
+                : l => ids.Contains(l.SourceId) && statuses.Contains(l.StandardStatus);
             any = any is null ? one : Or(any, one);
         }
         return listings.Where(any!);

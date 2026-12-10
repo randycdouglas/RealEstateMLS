@@ -17,8 +17,10 @@ public sealed class Seeder(IDbContextFactory<SearchDbContext> factory, IConfigur
     public const string BeautifulDayBrandSet = "beautifulday-brand-1";
     public const string DemoBrandSet = "demo-brand-1";
     public const string SampleSourceCode = "sample-houma";
+    public const string RoamSourceCode = "roam";
     public const string BeautifulDaySourcesSet = "beautifulday-sources-1";
     public const string DemoSourcesSet = "demo-sources-1";
+    public const string SampleComplianceSet = "sample-houma-compliance-1";
 
     /// <summary>The logo file kept in this repository, relative to the content root.</summary>
     public const string BeautifulDayLogoPath = "Data/Seed/tenants/beautifulday/logo.webp";
@@ -61,11 +63,29 @@ public sealed class Seeder(IDbContextFactory<SearchDbContext> factory, IConfigur
                 Code = SampleSourceCode, Name = "Sample listings", ProviderKind = ListingProviderKind.Sample, IsSample = true, Enabled = true,
                 SyncIntervalMinutes = 60, MediaMode = MediaMode.LocalFile, DisplayableStatuses = "Active,Pending", MaxDataAgeHours = null, MaxResultsPerSearch = 500
             });
+        // The ROAM MLS feed (LS 5.5), seeded DISABLED and subscribed by no tenant. Its compliance profile follows ROAM MLS Rules v2.2.2 section 18 (docs/ROAM_IDX_RULES.md).
+        // The disclaimer carries the three points of 18.3.8; ROAM may require more wording (checklist), which is edited in admin (L10) before the source is enabled.
+        if (!await db.ListingSources.AnyAsync(s => s.Code == RoamSourceCode, ct))
+            db.ListingSources.Add(new ListingSource
+            {
+                Code = RoamSourceCode, Name = "ROAM MLS", ProviderKind = ListingProviderKind.ResoWebApi, IsSample = false, Enabled = false,
+                SyncIntervalMinutes = 60, MediaMode = MediaMode.RemoteUrl,
+                DisplayableStatuses = "Active,Pending",       // 18.3.12: never Expired, Canceled, Hold or Withdrawn
+                MaxDataAgeHours = 12,                          // 18.2.5: refresh at least every 12 hours
+                MaxResultsPerSearch = 500,                     // 18.3.9: never capped below 500
+                MlsDisplayName = "ROAM MLS", ShowLastUpdated = true,
+                AttributionOnResults = AttributionLevel.OfficeAndAgent, AttributionOnDetail = AttributionLevel.OfficeAgentAndPhone,   // 18.2.12, 18.3.4
+                ShowSourceOnListings = true,                   // 18.3.7
+                RequireBrokerageNameOnEveryPage = true,        // 18.2.7
+                ShowFairHousingMark = true,
+                DisclaimerText = "IDX information is provided exclusively for consumers' personal, non-commercial use and may not be used for any purpose other than to identify prospective properties consumers may be interested in purchasing.\nInformation is deemed reliable but is not guaranteed accurate by {MlsName}.\nListing data last updated {LastUpdated}."
+            });
         await db.SaveChangesAsync(ct);
 
         await ApplyDomainsSetAsync(db, ct);
         await ApplyBeautifulDayBrandSetAsync(db, ct);
         if (demo) await ApplyDemoBrandSetAsync(db, ct);
+        await ApplySampleComplianceSetAsync(db, ct);
         await ApplySourcesSetAsync(db, BeautifulDaySourcesSet, BeautifulDayKey, ct);
         if (demo) await ApplySourcesSetAsync(db, DemoSourcesSet, DemoKey, ct);
 
@@ -131,6 +151,25 @@ public sealed class Seeder(IDbContextFactory<SearchDbContext> factory, IConfigur
         tenant.BrandHeader = "#0B5CAD";
         tenant.BrandFooter = "#1F2933";
         tenant.FontPair = "system";
+        await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>
+    /// The sample source's plainly worded disclaimer and display rules (LS 8; L5). A versioned set that applies only where the stored value is still blank,
+    /// so a production source seeded before L5 gains them once and an administrator's edit is never overwritten.
+    /// </summary>
+    private async Task ApplySampleComplianceSetAsync(SearchDbContext db, CancellationToken ct)
+    {
+        if (!await BeginSetAsync(db, SampleComplianceSet, ct)) return;
+        var source = await db.ListingSources.FirstOrDefaultAsync(s => s.Code == SampleSourceCode, ct);
+        if (source is not null && string.IsNullOrWhiteSpace(source.DisclaimerText))
+        {
+            source.DisclaimerText = "{MlsName} are sample data for demonstration only. They are not real listings, none of them is for sale, and the addresses, offices and photos are fictional. Shown by {BrokerageName}, {Year}.";
+            source.ShowLastUpdated = true;
+            source.AttributionOnResults = AttributionLevel.Office;
+            source.AttributionOnDetail = AttributionLevel.OfficeAndAgent;
+            source.ShowListingIdLabel = "Listing #";
+        }
         await db.SaveChangesAsync(ct);
     }
 

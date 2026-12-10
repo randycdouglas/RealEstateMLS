@@ -1,0 +1,9 @@
+{
+  "@odata.context": "https://replication.sparkapi.com/Version/3/Reso/OData/$metadata#Property(ListingKey)",
+  "value": [
+    { "ListingKey": "EXKEY0000000000001" },
+    { "ListingKey": "EXKEY0000000000002" },
+    { "ListingKey": "EXKEY0000000000003" }
+  ],
+  "@odata.nextLink": "https://replication.sparkapi.com/Version/3/Reso/OData/Property?$select=ListingKey&$top=1000&$skiptoken=EXAMPLE-KEYS-2"
+}

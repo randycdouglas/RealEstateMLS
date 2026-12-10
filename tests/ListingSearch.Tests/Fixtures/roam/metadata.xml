@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Hand-written, fictional trim of an OData $metadata document: real shape, invented content, no token. -->
+<edmx:Edmx Version="4.0" xmlns:edmx="http://docs.oasis-open.org/odata/ns/edmx">
+  <edmx:DataServices>
+    <Schema Namespace="Fictional.Reso" xmlns="http://docs.oasis-open.org/odata/ns/edm">
+      <EntityType Name="Property">
+        <Key><PropertyRef Name="ListingKey" /></Key>
+        <Property Name="ListingKey" Type="Edm.String" />
+        <Property Name="ListingId" Type="Edm.String" />
+        <Property Name="StandardStatus" Type="Edm.String" />
+        <Property Name="MlsStatus" Type="Edm.String" />
+        <Property Name="PropertyType" Type="Edm.String" />
+        <Property Name="PropertySubType" Type="Edm.String" />
+        <Property Name="ListPrice" Type="Edm.Decimal" />
+        <Property Name="OriginalListPrice" Type="Edm.Decimal" />
+        <Property Name="ClosePrice" Type="Edm.Decimal" />
+        <Property Name="CloseDate" Type="Edm.Date" />
+        <Property Name="OnMarketDate" Type="Edm.Date" />
+        <Property Name="ModificationTimestamp" Type="Edm.DateTimeOffset" />
+        <Property Name="StreetNumber" Type="Edm.String" />
+        <Property Name="StreetName" Type="Edm.String" />
+        <Property Name="UnitNumber" Type="Edm.String" />
+        <Property Name="UnparsedAddress" Type="Edm.String" />
+        <Property Name="City" Type="Edm.String" />
+        <Property Name="StateOrProvince" Type="Edm.String" />
+        <Property Name="PostalCode" Type="Edm.String" />
+        <Property Name="CountyOrParish" Type="Edm.String" />
+        <Property Name="SubdivisionName" Type="Edm.String" />
+        <Property Name="Latitude" Type="Edm.Double" />
+        <Property Name="Longitude" Type="Edm.Double" />
+        <Property Name="BedroomsTotal" Type="Edm.Int32" />
+        <Property Name="BathroomsFull" Type="Edm.Int32" />
+        <Property Name="BathroomsHalf" Type="Edm.Int32" />
+        <Property Name="BathroomsTotalDecimal" Type="Edm.Decimal" />
+        <Property Name="LivingArea" Type="Edm.Double" />
+        <Property Name="LotSizeAcres" Type="Edm.Double" />
+        <Property Name="YearBuilt" Type="Edm.Int32" />
+        <Property Name="StoriesTotal" Type="Edm.Int32" />
+        <Property Name="GarageSpaces" Type="Edm.Double" />
+        <Property Name="WaterfrontYN" Type="Edm.Boolean" />
+        <Property Name="PoolPrivateYN" Type="Edm.Boolean" />
+        <Property Name="NewConstructionYN" Type="Edm.Boolean" />
+        <Property Name="PublicRemarks" Type="Edm.String" />
+        <Property Name="PrivateRemarks" Type="Edm.String" />
+        <Property Name="ShowingInstructions" Type="Edm.String" />
+        <Property Name="Directions" Type="Edm.String" />
+        <Property Name="ListOfficeName" Type="Edm.String" />
+        <Property Name="ListOfficeMlsId" Type="Edm.String" />
+        <Property Name="ListAgentFullName" Type="Edm.String" />
+        <Property Name="ListAgentMlsId" Type="Edm.String" />
+        <Property Name="ListAgentEmail" Type="Edm.String" />
+        <Property Name="ListAgentPreferredPhone" Type="Edm.String" />
+        <Property Name="CoListOfficeName" Type="Edm.String" />
+        <Property Name="CoListAgentFullName" Type="Edm.String" />
+        <Property Name="BuyerOfficeName" Type="Edm.String" />
+        <Property Name="VirtualTourURLUnbranded" Type="Edm.String" />
+        <Property Name="InternetEntireListingDisplayYN" Type="Edm.Boolean" />
+        <Property Name="InternetAddressDisplayYN" Type="Edm.Boolean" />
+        <Property Name="TaxAnnualAmount" Type="Edm.Decimal" />
+        <Property Name="AssociationFee" Type="Edm.Decimal" />
+        <Property Name="AssociationFeeFrequency" Type="Edm.String" />
+        <Property Name="PhotosChangeTimestamp" Type="Edm.DateTimeOffset" />
+        <Property Name="PhotosCount" Type="Edm.Int32" />
+        <Property Name="Heating" Type="Collection(Edm.String)" />
+        <Property Name="Cooling" Type="Collection(Edm.String)" />
+        <Property Name="BuyerAgencyCompensation" Type="Edm.String" />
+      </EntityType>
+      <EntityType Name="OpenHouse">
+        <Key><PropertyRef Name="OpenHouseKey" /></Key>
+        <Property Name="OpenHouseKey" Type="Edm.String" />
+        <Property Name="ListingKey" Type="Edm.String" />
+        <Property Name="OpenHouseDate" Type="Edm.Date" />
+        <Property Name="OpenHouseStartTime" Type="Edm.DateTimeOffset" />
+        <Property Name="OpenHouseEndTime" Type="Edm.DateTimeOffset" />
+        <Property Name="OpenHouseRemarks" Type="Edm.String" />
+      </EntityType>
+    </Schema>
+  </edmx:DataServices>
+</edmx:Edmx>

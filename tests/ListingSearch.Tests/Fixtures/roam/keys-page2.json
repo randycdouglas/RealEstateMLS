@@ -1,0 +1,7 @@
+{
+  "@odata.context": "https://replication.sparkapi.com/Version/3/Reso/OData/$metadata#Property(ListingKey)",
+  "value": [
+    { "ListingKey": "EXKEY0000000000004" },
+    { "ListingKey": "EXKEY0000000000005" }
+  ]
+}

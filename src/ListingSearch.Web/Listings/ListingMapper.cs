@@ -24,6 +24,7 @@ public static class ListingMapper
         l.PublicRemarks = r.PublicRemarks; l.Directions = r.Directions;
         l.ListOfficeName = r.ListOfficeName; l.ListOfficeMlsId = r.ListOfficeMlsId; l.ListOfficePhone = r.ListOfficePhone;
         l.ListAgentFullName = r.ListAgentFullName; l.ListAgentMlsId = r.ListAgentMlsId;
+        l.ListAgentEmail = r.ListAgentEmail; l.ListAgentPreferredPhone = r.ListAgentPreferredPhone;
         l.CoListOfficeName = r.CoListOfficeName; l.CoListAgentFullName = r.CoListAgentFullName; l.BuyerOfficeName = r.BuyerOfficeName;
         l.VirtualTourURLUnbranded = r.VirtualTourURLUnbranded;
         l.InternetEntireListingDisplayYN = r.InternetEntireListingDisplayYN; l.InternetAddressDisplayYN = r.InternetAddressDisplayYN;

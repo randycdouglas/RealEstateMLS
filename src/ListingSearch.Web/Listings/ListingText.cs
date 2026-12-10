@@ -49,6 +49,18 @@ public static class ListingText
         return start.Date == end.Date ? $"{day}, {times}" : $"{day} {start.ToString("h:mm tt", Us)} to {end.ToString("dddd, MMM d", Us)} {end.ToString("h:mm tt", Us)}";
     }
 
+    /// <summary>A moment in Central time for "last updated" lines: "Dec 8, 2026, 3:15 PM CST".</summary>
+    public static string Updated(DateTime utc)
+    {
+        var instant = DateTime.SpecifyKind(utc, DateTimeKind.Utc);
+        var local = TimeZoneInfo.ConvertTimeFromUtc(instant, Central);
+        var zone = Central == TimeZoneInfo.Utc ? "UTC" : Central.IsDaylightSavingTime(local) ? "CDT" : "CST";
+        return local.ToString("MMM d, yyyy, h:mm tt", Us) + " " + zone;
+    }
+
+    /// <summary>The calendar year in Central time, for the <c>{Year}</c> disclaimer token.</summary>
+    public static int CentralYear(DateTime utc) => TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), Central).Year;
+
     /// <summary>The OpenStreetMap link for a point; coordinates are formatted with a point whatever the server's culture.</summary>
     public static string MapLink(double latitude, double longitude)
     {

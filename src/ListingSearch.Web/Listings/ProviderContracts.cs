@@ -3,7 +3,10 @@ using ListingSearch.Web.Data;
 namespace ListingSearch.Web.Listings;
 
 /// <summary>What a provider may know about the source it serves: nothing about EF, tenants or pages (LS 5.2).</summary>
-public sealed record ListingSourceInfo(int Id, string Code, string Name, ListingProviderKind Kind, MediaMode MediaMode, IReadOnlyList<string> DisplayableStatuses, bool IsSample);
+/// <param name="SoldDisplayMonths">How far back closed listings may go; a feed that filters by status limits <c>Closed</c> to it (LS 5.5).</param>
+/// <param name="RequestsToday">Requests earlier passes of this source already made since 00:00 UTC, for a feed with a daily request cap.</param>
+public sealed record ListingSourceInfo(int Id, string Code, string Name, ListingProviderKind Kind, MediaMode MediaMode, IReadOnlyList<string> DisplayableStatuses, bool IsSample,
+    int? SoldDisplayMonths = null, int RequestsToday = 0);
 
 public interface IListingProvider
 {
@@ -22,7 +25,18 @@ public interface IListingProvider
     IAsyncEnumerable<OpenHouseRecord> FetchUpcomingOpenHousesAsync(ListingSourceInfo source, CancellationToken ct);
 }
 
-public sealed record ListingBatch(IReadOnlyList<ListingRecord> Listings, int Requests);
+/// <param name="Requests">HTTP requests made to the feed to produce this batch (retries included).</param>
+/// <param name="Skipped">Records the feed delivered that could not be shown or stored (a masked price, for example); counted, never fatal.</param>
+public sealed record ListingBatch(IReadOnlyList<ListingRecord> Listings, int Requests, int Skipped = 0);
+
+/// <summary>
+/// Implemented by a provider that counts every request it makes, key and open-house streams included, so <c>SyncRun.Requests</c> is the real number (LS 5.5).
+/// <see cref="TakeRequests"/> returns what the source used since the last call and resets it.
+/// </summary>
+public interface IFeedRequestMeter
+{
+    int TakeRequests(string sourceCode);
+}
 
 public sealed record MediaRecord(int Order, string Url, string? Caption, int? Width, int? Height);
 
@@ -72,6 +86,8 @@ public sealed record ListingRecord
     public string? ListOfficePhone { get; init; }
     public string? ListAgentFullName { get; init; }
     public string? ListAgentMlsId { get; init; }
+    public string? ListAgentEmail { get; init; }
+    public string? ListAgentPreferredPhone { get; init; }
     public string? CoListOfficeName { get; init; }
     public string? CoListAgentFullName { get; init; }
     public string? BuyerOfficeName { get; init; }

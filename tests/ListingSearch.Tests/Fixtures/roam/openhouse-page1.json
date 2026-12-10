@@ -1,0 +1,28 @@
+{
+  "@odata.context": "https://replication.sparkapi.com/Version/3/Reso/OData/$metadata#OpenHouse",
+  "value": [
+    {
+      "OpenHouseKey": "EXOH0000001",
+      "ListingKey": "EXKEY0000000000001",
+      "OpenHouseDate": "2026-12-12",
+      "OpenHouseStartTime": "2026-12-12T11:00:00-06:00",
+      "OpenHouseEndTime": "2026-12-12T13:00:00-06:00",
+      "OpenHouseRemarks": "Fictional open house. Refreshments served."
+    },
+    {
+      "OpenHouseKey": "EXOH0000002",
+      "ListingKey": "EXKEY0000000000005",
+      "OpenHouseDate": "2026-07-18",
+      "OpenHouseStartTime": "2026-07-18T14:00:00",
+      "OpenHouseEndTime": "2026-07-18T16:00:00",
+      "OpenHouseRemarks": null
+    },
+    {
+      "OpenHouseKey": "EXOH0000003",
+      "ListingKey": "EXKEY0000000000999",
+      "OpenHouseDate": "2026-12-13",
+      "OpenHouseStartTime": "2026-12-13T10:00:00-06:00",
+      "OpenHouseEndTime": "2026-12-13T12:00:00-06:00"
+    }
+  ]
+}

@@ -1,0 +1,55 @@
+{
+  "@odata.context": "https://replication.sparkapi.com/Version/3/Reso/OData/$metadata#Property",
+  "value": [
+    {
+      "ListingKey": "EXKEY0000000000004",
+      "ListingId": "EX100004",
+      "StandardStatus": "Closed",
+      "PropertyType": "Residential",
+      "PropertySubType": "Condominium",
+      "ListPrice": 150000,
+      "ClosePrice": 147500,
+      "CloseDate": "2026-11-30",
+      "ModificationTimestamp": "2026-12-01T10:00:00Z",
+      "StreetNumber": "7",
+      "StreetName": "Example River Ct",
+      "City": "Thibodaux",
+      "StateOrProvince": "LA",
+      "PostalCode": "70301",
+      "Latitude": 29.7959,
+      "Longitude": -90.8228,
+      "BedroomsTotal": 2,
+      "BathroomsTotalDecimal": 2,
+      "LivingArea": 1100,
+      "ListOfficeName": "Example Delta Properties",
+      "InternetEntireListingDisplayYN": true,
+      "InternetAddressDisplayYN": false,
+      "PhotosCount": 0,
+      "Media": []
+    },
+    {
+      "ListingKey": "EXKEY0000000000005",
+      "ListingId": "EX100005",
+      "StandardStatus": "Pending",
+      "PropertyType": "Residential",
+      "ListPrice": 310000,
+      "ModificationTimestamp": "2026-12-07T09:15:00Z",
+      "StreetNumber": "88",
+      "StreetName": "Example Cypress Dr",
+      "City": "Bourg",
+      "StateOrProvince": "LA",
+      "PostalCode": "70343",
+      "Latitude": 29.5547,
+      "Longitude": -90.6001,
+      "BedroomsTotal": 4,
+      "BathroomsTotalDecimal": 3,
+      "LivingArea": 2400,
+      "InternetEntireListingDisplayYN": true,
+      "InternetAddressDisplayYN": true,
+      "PhotosCount": 1,
+      "Media": [
+        { "MediaKey": "EXMEDIA0005", "MediaURL": "https://photos.example.com/ex100005/1.jpg", "Order": 0, "ShortDescription": null, "ImageWidth": 1024, "ImageHeight": 768 }
+      ]
+    }
+  ]
+}

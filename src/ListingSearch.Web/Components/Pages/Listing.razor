@@ -3,6 +3,7 @@
 @inject TenantAccessor Accessor
 @inject TenantUrls Urls
 @inject ListingDetailService Details
+@inject TenantSources Sources
 
 @if (Accessor.Current?.Tenant is { } tenant)
 {
@@ -32,8 +33,10 @@
                     <p class="listing__city">@cityLine</p>
                 }
                 <p class="listing__price">@ListingText.Price(l.Price) <span class="@(l.Status.Equals("Active", StringComparison.OrdinalIgnoreCase) ? "badge badge--active" : "badge")">@l.Status</span></p>
-                <p class="listing__mls muted">MLS # @l.ListingId</p>
+                <p class="listing__mls muted">@l.IdLabel @l.ListingId</p>
             </header>
+
+            <ListingAttribution Model="l.Attribution" />
 
             <Gallery Photos="l.Photos" />
 
@@ -114,6 +117,11 @@
             </section>
         </article>
     }
+    else if (_unavailable)
+    {
+        <PageTitle>Listings temporarily unavailable · @tenant.Name</PageTitle>
+        <div class="container"><DataUnavailableNotice /></div>
+    }
 }
 else
 {
@@ -129,14 +137,16 @@ else
     [CascadingParameter] private HttpContext? HttpContext { get; set; }
 
     private ListingDetailModel? _listing;
+    private bool _unavailable;
     private string _back = "/search";
 
     protected override async Task OnInitializedAsync()
     {
         if (Accessor.Current?.Tenant is null) return;
+        _unavailable = await Sources.IsUnavailableAsync();
         _listing = await Details.GetAsync(ListingId);
         _back = BackHref();
-        if (_listing is null && HttpContext is not null) HttpContext.Response.StatusCode = StatusCodes.Status404NotFound;
+        if (_listing is null && !_unavailable && HttpContext is not null) HttpContext.Response.StatusCode = StatusCodes.Status404NotFound;
     }
 
     /// <summary>The visitor's own search when they came from one on this site (re-serialized, so nothing foreign can pass through), else the default search.</summary>

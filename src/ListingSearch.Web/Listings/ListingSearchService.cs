@@ -7,15 +7,17 @@ namespace ListingSearch.Web.Listings;
 /// <summary>What a results card shows. Withheld addresses are already removed here.</summary>
 public sealed record ListingCardModel(
     string ListingId, string Slug, decimal Price, string Status, string? Street, string? CityLine, bool AddressWithheld,
-    int? Beds, decimal? Baths, int? Sqft, decimal? LotAcres, string? PhotoUrl);
+    int? Beds, decimal? Baths, int? Sqft, decimal? LotAcres, string? PhotoUrl, AttributionModel Attribution);
 
-public enum SearchState { SettingUp, Ready }
+/// <summary>SettingUp: no source has synced yet. Unavailable: every synced source is older than its maximum data age (LS 8). Ready: results may be shown.</summary>
+public enum SearchState { SettingUp, Unavailable, Ready }
 
 /// <param name="Total">Matches, before the result cap.</param>
 /// <param name="Reachable">Matches a visitor can page through: <see cref="Total"/> limited to the tightest cap of the tenant's sources.</param>
 public sealed record SearchResult(SearchState State, IReadOnlyList<ListingCardModel> Items, int Total, int Reachable, int Page, int Pages)
 {
     public static readonly SearchResult SettingUp = new(SearchState.SettingUp, [], 0, 0, 1, 1);
+    public static readonly SearchResult Unavailable = new(SearchState.Unavailable, [], 0, 0, 1, 1);
     public bool Capped => Total > Reachable;
 }
 
@@ -35,8 +37,9 @@ public sealed class ListingSearchService(IDbContextFactory<SearchDbContext> fact
 
     public async Task<SearchResult> SearchAsync(SearchQuery query, CancellationToken ct = default)
     {
-        var tenantSources = await sources.GetAsync(ct);
+        var tenantSources = await sources.GetDisplayableAsync(ct);
         if (!await sources.IsReadyAsync(ct)) return SearchResult.SettingUp;
+        if (await sources.IsUnavailableAsync(ct)) return SearchResult.Unavailable;
 
         await using var db = await factory.CreateDbContextAsync(ct);
         var matches = Apply(Visible(db.Listings.AsNoTracking(), tenantSources, query), query);
@@ -52,7 +55,8 @@ public sealed class ListingSearchService(IDbContextFactory<SearchDbContext> fact
             .Select(l => new
             {
                 l.ListingId, l.AddressSlug, l.ListPrice, l.StandardStatus, l.StreetNumber, l.StreetName, l.UnitNumber, l.UnparsedAddress,
-                l.City, l.StateOrProvince, l.PostalCode, l.InternetAddressDisplayYN, l.BedroomsTotal, l.BathroomsTotalDecimal, l.LivingArea, l.LotSizeAcres, l.PrimaryPhotoUrl
+                l.City, l.StateOrProvince, l.PostalCode, l.InternetAddressDisplayYN, l.BedroomsTotal, l.BathroomsTotalDecimal, l.LivingArea, l.LotSizeAcres, l.PrimaryPhotoUrl,
+                l.SourceId, l.ListOfficeName, l.ListAgentFullName, l.ListOfficePhone, l.ListAgentPreferredPhone, l.ListAgentEmail
             })
             .ToListAsync(ct);
 
@@ -60,14 +64,18 @@ public sealed class ListingSearchService(IDbContextFactory<SearchDbContext> fact
             r.ListingId, r.InternetAddressDisplayYN ? r.AddressSlug : "", r.ListPrice, r.StandardStatus,
             r.InternetAddressDisplayYN ? ListingText.Street(r.StreetNumber, r.StreetName, r.UnitNumber, r.UnparsedAddress) : null,
             ListingText.CityLine(r.City, r.StateOrProvince, r.PostalCode), !r.InternetAddressDisplayYN,
-            r.BedroomsTotal, r.BathroomsTotalDecimal, r.LivingArea, r.LotSizeAcres, r.PrimaryPhotoUrl)).ToList();
+            r.BedroomsTotal, r.BathroomsTotalDecimal, r.LivingArea, r.LotSizeAcres, r.PrimaryPhotoUrl,
+            AttributionFor(tenantSources.FirstOrDefault(s => s.Id == r.SourceId), r.ListOfficeName, r.ListAgentFullName, r.ListOfficePhone, r.ListAgentPreferredPhone, r.ListAgentEmail))).ToList();
         return new SearchResult(SearchState.Ready, items, total, reachable, page, pages);
     }
+
+    private static AttributionModel AttributionFor(SourceView? s, string? office, string? agent, string? phone, string? agentPhone, string? email) =>
+        s is null ? AttributionModel.None : AttributionModel.For(s.AttributionOnResults, office, agent, phone, agentPhone, email, s.ShowSource ? s.MlsName : null);
 
     /// <summary>The cities with displayable listings, for the home page's links and the city filter.</summary>
     public async Task<IReadOnlyList<CityCount>> CitiesAsync(CancellationToken ct = default)
     {
-        var tenantSources = await sources.GetAsync(ct);
+        var tenantSources = await sources.GetDisplayableAsync(ct);
         if (!await sources.IsReadyAsync(ct)) return [];
         await using var db = await factory.CreateDbContextAsync(ct);
         var rows = await Visible(db.Listings.AsNoTracking(), tenantSources, new SearchQuery())

@@ -94,7 +94,7 @@ public sealed class TenantResolver(
         var brand = new BrandInput(tenant.BrandBackground, tenant.BrandText, tenant.BrandPrimary, tenant.BrandHeader, tenant.BrandFooter,
             tenant.BrandSurfaceAlt, tenant.BrandHeading, tenant.BrandMuted, tenant.BrandBorder);
         var info = new TenantInfo(tenant.Id, tenant.Key, tenant.Name, tenant.Status, tenant.ReturnHosts, tenant.ParentSiteUrl, tenant.ParentSiteName,
-            tenant.Phone, tenant.Email, tenant.Street, tenant.City, tenant.State, tenant.Postal, tenant.LicenseText, brand, tenant.FontPair, logo, hasSample);
+            tenant.Phone, tenant.Email, tenant.Street, tenant.City, tenant.State, tenant.Postal, tenant.LicenseText, brand, tenant.FontPair, logo, hasSample, tenant.ExtraDisclaimer);
         return new ResolveResult(ResolveOutcome.Tenant, new TenantContext(info, resolution, origin, carriesAccount, false));
     }
 }

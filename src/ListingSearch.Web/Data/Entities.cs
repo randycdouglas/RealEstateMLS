@@ -21,6 +21,8 @@ public class Tenant
     public string? State { get; set; }
     public string? Postal { get; set; }
     public string? LicenseText { get; set; }
+    /// <summary>Appended after each source disclaimer in the compliance footer (LS 8).</summary>
+    public string? ExtraDisclaimer { get; set; }
 
     // Branding (B1, LS section 9). Colours are #RRGGBB; the four optional ones fall back to derived values.
     public int? LogoMediaId { get; set; }

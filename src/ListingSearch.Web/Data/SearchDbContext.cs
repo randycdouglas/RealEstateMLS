@@ -47,6 +47,7 @@ public class SearchDbContext(DbContextOptions<SearchDbContext> options) : DbCont
             e.Property(x => x.State).HasMaxLength(50);
             e.Property(x => x.Postal).HasMaxLength(20);
             e.Property(x => x.LicenseText).HasMaxLength(1000);
+            e.Property(x => x.ExtraDisclaimer).HasMaxLength(2000);
             e.Property(x => x.LogoAlt).HasMaxLength(200);
             e.Property(x => x.FontPair).HasMaxLength(32);
             e.Property(x => x.BrandBackground).HasMaxLength(7);
@@ -89,6 +90,13 @@ public class SearchDbContext(DbContextOptions<SearchDbContext> options) : DbCont
             e.Property(x => x.MediaMode).HasConversion<string>().HasMaxLength(16);
             e.Property(x => x.LastError).HasMaxLength(1000);
             e.Property(x => x.DisplayableStatuses).HasMaxLength(200).IsRequired();
+            e.Property(x => x.MlsDisplayName).HasMaxLength(200);
+            e.Property(x => x.DisclaimerText).HasMaxLength(3000);
+            e.Property(x => x.CopyrightText).HasMaxLength(500);
+            e.Property(x => x.ShowListingIdLabel).HasMaxLength(40);
+            e.Property(x => x.AttributionOnResults).HasConversion<string>().HasMaxLength(24);
+            e.Property(x => x.AttributionOnDetail).HasConversion<string>().HasMaxLength(24);
+            e.HasOne(x => x.MlsLogoMedia).WithMany().HasForeignKey(x => x.MlsLogoMediaId).OnDelete(DeleteBehavior.SetNull);
         });
 
         b.Entity<TenantSource>(e =>
@@ -125,6 +133,8 @@ public class SearchDbContext(DbContextOptions<SearchDbContext> options) : DbCont
             e.Property(x => x.ListOfficePhone).HasMaxLength(40);
             e.Property(x => x.ListAgentFullName).HasMaxLength(160);
             e.Property(x => x.ListAgentMlsId).HasMaxLength(60);
+            e.Property(x => x.ListAgentEmail).HasMaxLength(200);
+            e.Property(x => x.ListAgentPreferredPhone).HasMaxLength(40);
             e.Property(x => x.CoListOfficeName).HasMaxLength(160);
             e.Property(x => x.CoListAgentFullName).HasMaxLength(160);
             e.Property(x => x.BuyerOfficeName).HasMaxLength(160);

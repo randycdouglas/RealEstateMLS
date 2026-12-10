@@ -40,7 +40,7 @@ public class SeederTests : IDisposable
         var first = await Counts();
         await seeder.RunAsync();
         Assert.Equal(first, await Counts());
-        Assert.Equal((2, 1, 5), first);   // two tenants, one domain, five seed sets (domains, two brand sets, two source sets)
+        Assert.Equal((2, 1, 6), first);   // two tenants, one domain, six seed sets (domains, two brand sets, the sample compliance set, two source sets)
     }
 
     [Fact]
@@ -129,7 +129,7 @@ public class SeederTests : IDisposable
         await seeder.RunAsync();
         await seeder.RunAsync();
         await using var db = _db.CreateDbContext();
-        var source = await db.ListingSources.SingleAsync();
+        var source = await db.ListingSources.SingleAsync(s => s.Code == "sample-houma");
         Assert.Equal(("sample-houma", "Sample listings", true, true, 60), (source.Code, source.Name, source.IsSample, source.Enabled, source.SyncIntervalMinutes));
         Assert.Equal("Active,Pending", source.DisplayableStatuses);
         Assert.Equal(2, await db.TenantSources.IgnoreQueryFilters().CountAsync());
@@ -147,5 +147,43 @@ public class SeederTests : IDisposable
         await seeder.RunAsync();
         await using var check = _db.CreateDbContext();
         Assert.Equal(0, await check.TenantSources.IgnoreQueryFilters().CountAsync());
+    }
+
+    [Fact]
+    public async Task The_sample_source_gets_a_plain_sample_disclaimer_once_and_an_edit_survives()
+    {
+        var seeder = Seeder();
+        await seeder.RunAsync();
+        await using (var db = _db.CreateDbContext())
+        {
+            var source = await db.ListingSources.SingleAsync(s => s.Code == "sample-houma");
+            Assert.Contains("sample data", source.DisclaimerText);
+            Assert.Contains("not real listings", source.DisclaimerText);
+            Assert.Null(source.MaxDataAgeHours);
+            Assert.Equal((true, AttributionLevel.Office, AttributionLevel.OfficeAndAgent), (source.ShowLastUpdated, source.AttributionOnResults, source.AttributionOnDetail));
+            source.DisclaimerText = "Edited by an administrator.";
+            await db.SaveChangesAsync();
+        }
+        await seeder.RunAsync();
+        await using var check = _db.CreateDbContext();
+        Assert.Equal("Edited by an administrator.", (await check.ListingSources.SingleAsync(s => s.Code == "sample-houma")).DisclaimerText);
+        Assert.True(await check.SeedSets.AnyAsync(s => s.Name == "sample-houma-compliance-1"));
+    }
+
+    [Fact]
+    public async Task A_source_seeded_before_L5_gains_the_disclaimer_only_where_it_is_still_blank()
+    {
+        // The state of a production database after the migration: the set is not recorded and the new columns are blank.
+        await Seeder().RunAsync();
+        await using (var db = _db.CreateDbContext())
+        {
+            await db.SeedSets.Where(s => s.Name == "sample-houma-compliance-1").ExecuteDeleteAsync();
+            await db.ListingSources.Where(x => x.Code == "sample-houma").ExecuteUpdateAsync(s => s.SetProperty(x => x.DisclaimerText, "Written by an administrator.").SetProperty(x => x.ShowLastUpdated, false));
+        }
+        await Seeder().RunAsync();
+        await using var check = _db.CreateDbContext();
+        var source = await check.ListingSources.SingleAsync(s => s.Code == "sample-houma");
+        Assert.Equal(("Written by an administrator.", false), (source.DisclaimerText, source.ShowLastUpdated));
+        Assert.True(await check.SeedSets.AnyAsync(s => s.Name == "sample-houma-compliance-1"));
     }
 }

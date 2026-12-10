@@ -13,7 +13,11 @@
     </HeadContent>
     <div class="container">
         <h1>Search homes for sale</h1>
-        @if (!_ready)
+        @if (_unavailable)
+        {
+            <DataUnavailableNotice />
+        }
+        else if (!_ready)
         {
             <p class="setting-up">Listings are being set up.</p>
         }
@@ -48,12 +52,15 @@ else
 @code {
     private readonly SearchQuery _query = new();
     private bool _ready;
+    private bool _unavailable;
     private IReadOnlyList<CityCount> _cities = [];
 
     protected override async Task OnInitializedAsync()
     {
         if (Accessor.Current?.Tenant is null) return;
         _ready = await Sources.IsReadyAsync();
+        _unavailable = _ready && await Sources.IsUnavailableAsync();
+        if (_unavailable) _ready = false;
         if (_ready) _cities = await Search.CitiesAsync();
     }
 }

@@ -2,6 +2,7 @@
 @inject TenantAccessor Accessor
 @inject TenantUrls Urls
 @inject IConfiguration Config
+@inject TenantSources Sources
 
 @if (Accessor.Current?.Tenant is { } tenant)
 {
@@ -26,6 +27,8 @@
     </main>
     <footer class="site-footer">
         <div class="container">
+            @if (_requireBrokerage)
+            {
             <p class="site-footer__name">@Mark(tenant, "site-footer__name-text")</p>
             @if (HasAddress(tenant))
             {
@@ -42,10 +45,12 @@
             {
                 <p class="site-footer__email"><a href="mailto:@tenant.Email">@tenant.Email</a></p>
             }
+            }
             @if (!string.IsNullOrWhiteSpace(tenant.LicenseText))
             {
                 <p class="site-footer__license">@tenant.LicenseText</p>
             }
+            <ComplianceFooter />
             @if (!string.IsNullOrWhiteSpace(Config["Platform:Name"]))
             {
                 <p class="site-footer__powered">Powered by @Config["Platform:Name"]</p>
@@ -61,6 +66,16 @@ else
 }
 
 @code {
+    private bool _requireBrokerage = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // The brokerage name and contact block are on by default; a tenant whose sources all switch the rule off may hide them (LS 8, RequireBrokerageNameOnEveryPage).
+        if (Accessor.Current?.Tenant is null) return;
+        var sources = await Sources.GetAsync();
+        _requireBrokerage = sources.Count == 0 || sources.Any(s => s.RequireBrokerageName);
+    }
+
     /// <summary>The logo (unaltered, with its intrinsic size) when the tenant has one, else the name as text.</summary>
     private RenderFragment Mark(TenantInfo t, string textClass) => @<text>@if (t.Logo is { } logo)
     {

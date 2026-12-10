@@ -108,6 +108,10 @@ namespace ListingSearch.Web.Migrations
                     b.Property<double?>("Latitude")
                         .HasColumnType("float");
 
+                    b.Property<string>("ListAgentEmail")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
                     b.Property<string>("ListAgentFullName")
                         .HasMaxLength(160)
                         .HasColumnType("nvarchar(160)");
@@ -115,6 +119,10 @@ namespace ListingSearch.Web.Migrations
                     b.Property<string>("ListAgentMlsId")
                         .HasMaxLength(60)
                         .HasColumnType("nvarchar(60)");
+
+                    b.Property<string>("ListAgentPreferredPhone")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
 
                     b.Property<string>("ListOfficeMlsId")
                         .HasMaxLength(60)
@@ -314,10 +322,31 @@ namespace ListingSearch.Web.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<bool>("AllowFeatureOwnListingsFirst")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("AttributionOnDetail")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("nvarchar(24)");
+
+                    b.Property<string>("AttributionOnResults")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("nvarchar(24)");
+
                     b.Property<string>("Code")
                         .IsRequired()
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("CopyrightText")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("DisclaimerText")
+                        .HasMaxLength(3000)
+                        .HasColumnType("nvarchar(3000)");
 
                     b.Property<string>("DisplayableStatuses")
                         .IsRequired()
@@ -354,6 +383,13 @@ namespace ListingSearch.Web.Migrations
                         .HasMaxLength(16)
                         .HasColumnType("nvarchar(16)");
 
+                    b.Property<string>("MlsDisplayName")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<int?>("MlsLogoMediaId")
+                        .HasColumnType("int");
+
                     b.Property<DateTime?>("ModificationCursorUtc")
                         .HasColumnType("datetime2");
 
@@ -367,6 +403,25 @@ namespace ListingSearch.Web.Migrations
                         .HasMaxLength(16)
                         .HasColumnType("nvarchar(16)");
 
+                    b.Property<bool>("RequireBrokerageNameOnEveryPage")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("ShowFairHousingMark")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("ShowLastUpdated")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("ShowListingIdLabel")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<bool>("ShowSourceOnListings")
+                        .HasColumnType("bit");
+
+                    b.Property<int?>("SoldDisplayMonths")
+                        .HasColumnType("int");
+
                     b.Property<int>("SyncIntervalMinutes")
                         .HasColumnType("int");
 
@@ -377,6 +432,8 @@ namespace ListingSearch.Web.Migrations
 
                     b.HasIndex("Code")
                         .IsUnique();
+
+                    b.HasIndex("MlsLogoMediaId");
 
                     b.ToTable("ListingSources");
                 });
@@ -584,6 +641,10 @@ namespace ListingSearch.Web.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<string>("ExtraDisclaimer")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
                     b.Property<string>("FontPair")
                         .HasMaxLength(32)
                         .HasColumnType("nvarchar(32)");
@@ -723,6 +784,16 @@ namespace ListingSearch.Web.Migrations
                         .IsRequired();
 
                     b.Navigation("Listing");
+                });
+
+            modelBuilder.Entity("ListingSearch.Web.Data.ListingSource", b =>
+                {
+                    b.HasOne("ListingSearch.Web.Data.Media", "MlsLogoMedia")
+                        .WithMany()
+                        .HasForeignKey("MlsLogoMediaId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("MlsLogoMedia");
                 });
 
             modelBuilder.Entity("ListingSearch.Web.Data.Media", b =>

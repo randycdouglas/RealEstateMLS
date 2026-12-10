@@ -59,7 +59,7 @@ public sealed class ProductionStartupTests : IAsyncLifetime
         var (tenants, domains, primary, sources, demo) = await _factory.WithDbAsync(async db => (
             await db.Tenants.CountAsync(), await db.TenantDomains.CountAsync(), await db.TenantDomains.CountAsync(d => d.IsPrimary && d.Host == ProductionSearchFactory.TenantHost),
             await db.ListingSources.CountAsync(), await db.Tenants.CountAsync(t => t.Key == "demo")));
-        Assert.Equal((1, 1, 1, 1, 0), (tenants, domains, primary, sources, demo));
+        Assert.Equal((1, 1, 1, 2, 0), (tenants, domains, primary, sources, demo));   // two sources: the sample one and the disabled roam one (L17)
     }
 
     [Fact]

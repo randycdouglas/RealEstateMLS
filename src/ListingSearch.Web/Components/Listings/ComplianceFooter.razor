@@ -1,0 +1,65 @@
+@inject TenantAccessor Accessor
+@inject TenantSources Sources
+@inject TimeProvider Time
+
+@if (Accessor.Current?.Tenant is { } tenant && _hasContent)
+{
+    <section class="compliance-footer" aria-label="Listing data notices">
+        @foreach (var source in _sources.Where(HasNotice))
+        {
+            <div class="compliance-footer__source" data-source="@source.Code">
+                @if (source.MlsLogo is { } logo)
+                {
+                    <img class="compliance-footer__logo" src="@Urls.Media(logo.FileName)" width="@logo.Width" height="@logo.Height" alt="@source.MlsName" />
+                }
+                @if (source.DisclaimerText is { } disclaimer)
+                {
+                    @foreach (var paragraph in ComplianceText.Paragraphs(ComplianceText.Substitute(disclaimer, source.MlsName, tenant.Name, source.LastSuccessfulSyncUtc, Time.GetUtcNow().UtcDateTime)))
+                    {
+                        <p class="compliance-footer__disclaimer">@paragraph</p>
+                    }
+                }
+                @if (source.CopyrightText is { } copyright)
+                {
+                    <p class="compliance-footer__copyright">@ComplianceText.Substitute(copyright, source.MlsName, tenant.Name, source.LastSuccessfulSyncUtc, Time.GetUtcNow().UtcDateTime)</p>
+                }
+                @if (source.ShowLastUpdated && source.LastSuccessfulSyncUtc is { } updated)
+                {
+                    <p class="compliance-footer__updated">Listing data last updated <time datetime="@updated.ToString("O")">@ListingText.Updated(updated)</time></p>
+                }
+            </div>
+        }
+        @if (!string.IsNullOrWhiteSpace(_extra))
+        {
+            <p class="compliance-footer__extra">@_extra</p>
+        }
+        @if (_fairHousing)
+        {
+            <p class="compliance-footer__fair-housing">
+                <svg class="compliance-footer__fair-housing-mark" width="28" height="28" viewBox="0 0 28 28" aria-hidden="true" focusable="false"><path d="M14 3 2 13h3v11h18V13h3L14 3Zm-5 9h10v2H9v-2Zm0 4h10v2H9v-2Z" fill="currentColor" fill-rule="evenodd" /></svg>
+                <span>Equal Housing Opportunity</span>
+            </p>
+        }
+    </section>
+}
+
+@code {
+    [Inject] private TenantUrls Urls { get; set; } = null!;
+
+    private IReadOnlyList<SourceView> _sources = [];
+    private string? _extra;
+    private bool _fairHousing;
+    private bool _hasContent;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Accessor.Current?.Tenant is null) return;
+        _sources = await Sources.GetAsync();
+        _fairHousing = _sources.Any(s => s.ShowFairHousingMark);
+        _extra = Accessor.Current.Tenant.ExtraDisclaimer;
+        _hasContent = _fairHousing || !string.IsNullOrWhiteSpace(_extra) || _sources.Any(HasNotice);
+    }
+
+    private static bool HasNotice(SourceView s) =>
+        s.MlsLogo is not null || s.DisclaimerText is not null || s.CopyrightText is not null || (s.ShowLastUpdated && s.LastSuccessfulSyncUtc is not null);
+}

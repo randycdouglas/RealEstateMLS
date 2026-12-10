@@ -48,8 +48,11 @@ public sealed class ListingSyncService(IDbContextFactory<SearchDbContext> factor
         {
             var source = await db.ListingSources.AsNoTracking().FirstOrDefaultAsync(s => s.Id == sourceId, ct);
             if (source is null) return new SyncResult("?", SyncOutcome.Skipped, Error: "No such source.");
+            var todayStart = Now.Date;
+            var requestsToday = await db.SyncRuns.Where(r => r.SourceId == sourceId && r.StartedUtc >= todayStart).SumAsync(r => r.Requests, ct);
             info = new ListingSourceInfo(source.Id, source.Code, source.Name, source.ProviderKind, source.MediaMode,
-                source.DisplayableStatuses.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries), source.IsSample);
+                source.DisplayableStatuses.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries), source.IsSample,
+                source.SoldDisplayMonths, requestsToday);
             cursor = source.ModificationCursorUtc;
             lastReconcile = source.LastReconcileUtc;
             if (!source.Enabled) return new SyncResult(source.Code, SyncOutcome.Skipped);
@@ -70,14 +73,14 @@ public sealed class ListingSyncService(IDbContextFactory<SearchDbContext> factor
             runId = run.Id;
         }
 
-        int fetched = 0, inserted = 0, updated = 0, removed = 0, requests = 0;
+        int fetched = 0, inserted = 0, updated = 0, removed = 0, requests = 0, skipped = 0;
         var notes = new List<string>();
         try
         {
             // Incremental fetch: a two-ended window, upsert per batch. The cursor moves only after the stream is drained without error.
             await foreach (var batch in provider.FetchChangedAsync(info, cursor, started, ct))
             {
-                requests += batch.Requests;
+                requests += batch.Requests; skipped += batch.Skipped;
                 foreach (var chunk in batch.Listings.Chunk(BatchSize))
                 {
                     var (i, u) = await UpsertAsync(info, chunk, ct);
@@ -115,6 +118,12 @@ public sealed class ListingSyncService(IDbContextFactory<SearchDbContext> factor
                 }
             }
 
+            if (provider is IFeedRequestMeter meter) requests = meter.TakeRequests(info.Code);
+            if (skipped > 0)
+            {
+                notes.Add($"{skipped} listing(s) were skipped because the feed hid or left out a required value (price, status or MLS number).");
+                log.LogWarning("Source {Source}: {Skipped} listing(s) skipped (masked or missing required value).", info.Code, skipped);
+            }
             var finished = Now;
             var note = notes.Count == 0 ? null : string.Join(" ", notes);
             await FinishAsync(sourceId, runId, "Success", fetched, inserted, updated, removed, requests, note, finished, success: true, ct);
@@ -122,6 +131,7 @@ public sealed class ListingSyncService(IDbContextFactory<SearchDbContext> factor
         }
         catch (Exception ex)
         {
+            if (provider is IFeedRequestMeter failedMeter) requests = failedMeter.TakeRequests(info.Code);
             var message = Short(ex);
             log.LogError(ex, "Sync failed for source {Source}.", info.Code);
             await FinishAsync(sourceId, runId, "Failed", fetched, inserted, updated, removed, requests, message, Now, success: false, CancellationToken.None);

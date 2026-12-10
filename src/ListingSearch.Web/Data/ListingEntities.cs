@@ -4,7 +4,10 @@ public enum ListingProviderKind { Sample, ResoWebApi }
 
 public enum MediaMode { RemoteUrl, LocalFile }
 
-/// <summary>An MLS feed (LS 5.1). Listings belong to a source, not to a tenant; tenants subscribe through <see cref="TenantSource"/>. The rest of the compliance profile arrives in L5.</summary>
+/// <summary>How much of the listing office and agent a card or detail page must name (LS 8).</summary>
+public enum AttributionLevel { None, Office, OfficeAndAgent, OfficeAgentAndPhone }
+
+/// <summary>An MLS feed (LS 5.1). Listings belong to a source, not to a tenant; tenants subscribe through <see cref="TenantSource"/>. The IDX display rules (LS 8) are the compliance columns below.</summary>
 public class ListingSource
 {
     public int Id { get; set; }
@@ -24,12 +27,36 @@ public class ListingSource
     public string? LastError { get; set; }
     public MediaMode MediaMode { get; set; }
 
-    // Compliance columns needed now (LS 8); the others arrive in L5.
+    // Compliance profile (LS 8). Data, edited by the platform admin (L10); nothing about a specific MLS is hardcoded.
     /// <summary>Comma list of <c>StandardStatus</c> values that may be shown. Also what a real feed is synced with.</summary>
     public string DisplayableStatuses { get; set; } = "Active";
+    /// <summary>How far back closed listings may go, in months. Applies only when <c>Closed</c> is in <see cref="DisplayableStatuses"/>; null means no limit.</summary>
+    public int? SoldDisplayMonths { get; set; }
     /// <summary>Null switches the staleness rule off (the sample source uses that).</summary>
     public int? MaxDataAgeHours { get; set; }
     public int MaxResultsPerSearch { get; set; } = 500;
+    /// <summary>The MLS display name, named in the disclaimer (<c>{MlsName}</c>). Blank falls back to <see cref="Name"/>.</summary>
+    public string? MlsDisplayName { get; set; }
+    /// <summary>The MLS logo, shown in the compliance footer where set.</summary>
+    public int? MlsLogoMediaId { get; set; }
+    public Media? MlsLogoMedia { get; set; }
+    /// <summary>Shown under results and on detail. Tokens: <c>{MlsName}</c>, <c>{Year}</c>, <c>{LastUpdated}</c>, <c>{BrokerageName}</c>.</summary>
+    public string? DisclaimerText { get; set; }
+    public string? CopyrightText { get; set; }
+    /// <summary>Show "Listing data last updated {time}" from <see cref="LastSuccessfulSyncUtc"/>.</summary>
+    public bool ShowLastUpdated { get; set; }
+    public AttributionLevel AttributionOnResults { get; set; } = AttributionLevel.None;
+    public AttributionLevel AttributionOnDetail { get; set; } = AttributionLevel.None;
+    /// <summary>Gates the tenant's own-listings-first option (L7).</summary>
+    public bool AllowFeatureOwnListingsFirst { get; set; }
+    /// <summary>The label put before the listing number on detail ("MLS #"). Blank falls back to "Listing #".</summary>
+    public string? ShowListingIdLabel { get; set; } = "MLS #";
+    /// <summary>The tenant brokerage's name and contact must appear in the footer (on by default).</summary>
+    public bool RequireBrokerageNameOnEveryPage { get; set; } = true;
+    /// <summary>Show the Equal Housing Opportunity mark in the footer.</summary>
+    public bool ShowFairHousingMark { get; set; }
+    /// <summary>Name the MLS as the source on every listing (attribution line).</summary>
+    public bool ShowSourceOnListings { get; set; }
 }
 
 /// <summary>A tenant's subscription to a source (LS 2.1). Tenant-owned: carries <c>TenantId</c> and a query filter on the context scope.</summary>
@@ -90,6 +117,9 @@ public class Listing
     public string? ListOfficePhone { get; set; }
     public string? ListAgentFullName { get; set; }
     public string? ListAgentMlsId { get; set; }
+    /// <summary>The listing participant's email, for attribution rules that require email or phone.</summary>
+    public string? ListAgentEmail { get; set; }
+    public string? ListAgentPreferredPhone { get; set; }
     public string? CoListOfficeName { get; set; }
     public string? CoListAgentFullName { get; set; }
     public string? BuyerOfficeName { get; set; }
