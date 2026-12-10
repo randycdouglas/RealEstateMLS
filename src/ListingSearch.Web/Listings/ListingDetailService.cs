@@ -137,7 +137,9 @@ public sealed class ListingDetailService(IDbContextFactory<SearchDbContext> fact
             };
             if (!grouped.TryGetValue(order, out var group)) grouped[order] = group = (title, []);
             var text = Camel.Replace(key, " ").ToLowerInvariant();
-            group.Items.Add(new DetailItem(char.ToUpperInvariant(text[0]) + text[1..], value.Trim()));
+            var label = char.ToUpperInvariant(text[0]) + text[1..];
+            label = System.Text.RegularExpressions.Regex.Replace(label, @"\b(mls|hoa|id|idx|sq|ft)\b", m => m.Value is "sq" or "ft" ? m.Value : m.Value.ToUpperInvariant(), System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            group.Items.Add(new DetailItem(label, value.Trim()));
         }
         sections.AddRange(grouped.Values.Select(g => new DetailSection(g.Title, g.Items)));
         return sections;
