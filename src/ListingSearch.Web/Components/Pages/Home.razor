@@ -32,7 +32,7 @@
                     <ul class="city-links__list">
                         @foreach (var city in _cities)
                         {
-                            <li><a class="city-links__link" href="@Urls.Search(new SearchQuery { City = [city.City] })">@city.City <span class="muted">(@city.Count)</span></a></li>
+                            <li><a class="city-links__link" href="@Urls.Search(new SearchQuery { City = [city.City] })">@city.City@(" ")<span class="muted">(@city.Count)</span></a></li>
                         }
                     </ul>
                 </section>
