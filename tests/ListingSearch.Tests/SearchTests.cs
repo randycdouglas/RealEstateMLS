@@ -206,7 +206,8 @@ public class SearchTests : IClassFixture<SearchDataFactory>
         var href = "/search?" + await new FormUrlEncodedContent(ReadFields(form)).ReadAsStringAsync();
         var fromForm = await Get(href);
         var canonicalPath = new Uri(fromForm.QuerySelector("link[rel=canonical]")!.GetAttribute("href")!).PathAndQuery;
-        Assert.Equal("/search?city=Houma&zip=70360&minPrice=120000&maxPrice=150000&beds=3&sort=price-desc&view=grid", canonicalPath);
+        // The canonical form drops only the layout choice (L16 4.3).
+        Assert.Equal("/search?city=Houma&zip=70360&minPrice=120000&maxPrice=150000&beds=3&sort=price-desc", canonicalPath);
         var fresh = await IdsFor(canonicalPath);
         Assert.Equal(Ids(fromForm), fresh);
         Assert.NotEmpty(fresh);

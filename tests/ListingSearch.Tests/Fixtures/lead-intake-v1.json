@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "submissionId": "0f8fad5b-d9cb-469f-a165-70867728950e",
+  "createdUtc": "2026-12-10T18:22:05Z",
+  "tenant": "beautifulday",
+  "request": "question",
+  "name": "Jane Example",
+  "email": "jane@example.com",
+  "phone": "985 555 0100",
+  "preferredTime": "",
+  "message": "Is the roof new?",
+  "consentText": "…the line the visitor saw…",
+  "spamReason": "",
+  "listing": {
+    "mlsNumber": "2024001",
+    "address": "106 Oak St, Houma, LA 70360",
+    "price": "$106,000",
+    "status": "Active",
+    "rental": false,
+    "url": "https://search.beautifuldayrealty.com/listing/2024001"
+  }
+}

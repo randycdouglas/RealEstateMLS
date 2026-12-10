@@ -1,0 +1,240 @@
+@* The listing inquiry form (L8 design 3.4). Static SSR: values are read from the posted form, the server is the validator and nothing here needs a script.
+   Modeled on BeautifulDayRealty's LeadForm.razor. The request goes to the brokerage (the tenant), never to the listing brokerage (ROAM IDX 18.3.16).
+   Renders nothing until the tenant has an intake URL and token. *@
+@using ListingSearch.Web.Common.Leads
+@using ListingSearch.Web.Data
+@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.EntityFrameworkCore
+@inject TenantAccessor Accessor
+@inject TenantUrls Urls
+@inject LeadDelivery Delivery
+@inject LeadFormToken Tokens
+@inject LeadDrainer Drainer
+@inject TimeProvider Time
+@inject IDbContextFactory<SearchDbContext> Factory
+@inject NavigationManager Nav
+@inject ILogger<InquiryForm> Logger
+
+@if (_ready)
+{
+    @if (_failedPost)
+    {
+        <PageTitle>Error: @PageTitleText</PageTitle>
+    }
+    <section class="listing__section inquiry" id="inquiry" aria-labelledby="inquiry-heading">
+        <h2 id="inquiry-heading">Ask @_tenant!.Name about this property</h2>
+        <p class="inquiry__to">Your request goes to @_tenant.Name.@(Listing.IsOwnListing ? "" : " It does not go to the listing brokerage.")</p>
+        @if (_errors.Count > 0)
+        {
+            <div class="error-summary" role="alert" tabindex="-1">
+                <h3>There is a problem</h3>
+                <ul>
+                    @foreach (var (id, message) in _errors)
+                    {
+                        <li><a href="#@FieldId(id)">@message</a></li>
+                    }
+                </ul>
+            </div>
+        }
+        else if (_pageMessage is not null)
+        {
+            <div class="error-summary" role="alert" tabindex="-1"><p>@_pageMessage</p></div>
+        }
+        <form method="post" action="@_action" @formname="inquiry" @onsubmit="SubmitAsync" novalidate>
+            <AntiforgeryToken />
+            <input type="hidden" name="t" value="@_token" />
+            <div class="hp" aria-hidden="true">
+                <label for="reference_code">Leave this field empty</label>
+                <input id="reference_code" name="reference_code" type="text" tabindex="-1" autocomplete="off" value="@_honeypot" />
+            </div>
+            <div class="field">
+                <label for="inquiry-Name">Name<span class="field__required"> (required)</span></label>
+                @Error("Name")
+                <input id="inquiry-Name" name="Name" type="text" value="@_values.Name" maxlength="@InquiryValidator.NameMax" autocomplete="name" aria-invalid="@Invalid("Name")" aria-describedby="@Described("Name")" />
+            </div>
+            <div class="field">
+                <label for="inquiry-Email">Email</label>
+                @Error("Email")
+                <input id="inquiry-Email" name="Email" type="email" value="@_values.Email" maxlength="@InquiryValidator.EmailMax" autocomplete="email" spellcheck="false" aria-invalid="@Invalid("Email")" aria-describedby="@Described("Email")" />
+            </div>
+            <div class="field">
+                <label for="inquiry-Phone">Phone</label>
+                <p class="field__hint" id="inquiry-Phone-hint">Enter an email address or a phone number so we can reply.</p>
+                @Error("Phone")
+                <input id="inquiry-Phone" name="Phone" type="tel" value="@_values.Phone" maxlength="@InquiryValidator.PhoneMax" autocomplete="tel" inputmode="tel" aria-invalid="@Invalid("Phone")" aria-describedby="@(_errors.ContainsKey("Phone") ? "inquiry-Phone-hint inquiry-Phone-error" : "inquiry-Phone-hint")" />
+            </div>
+            <fieldset class="field" aria-describedby="@(_errors.ContainsKey("Request") ? "inquiry-Request-error" : null)">
+                <legend>What would you like to do?</legend>
+                @Error("Request")
+                <label class="choice"><input type="radio" id="inquiry-Request" name="Request" value="@LeadRequest.Question" checked="@(_values.Request != LeadRequest.Showing)" /> Ask a question</label>
+                <label class="choice"><input type="radio" name="Request" value="@LeadRequest.Showing" checked="@(_values.Request == LeadRequest.Showing)" /> Schedule a showing</label>
+            </fieldset>
+            <div class="field">
+                <label for="inquiry-PreferredTime">Preferred day and time (optional)</label>
+                <p class="field__hint" id="inquiry-PreferredTime-hint">For a showing, tell us when you would like to see the home.</p>
+                @Error("PreferredTime")
+                <input id="inquiry-PreferredTime" name="PreferredTime" type="text" value="@_values.PreferredTime" maxlength="@InquiryValidator.PreferredTimeMax" aria-invalid="@Invalid("PreferredTime")"
+                       aria-describedby="@(_errors.ContainsKey("PreferredTime") ? "inquiry-PreferredTime-hint inquiry-PreferredTime-error" : "inquiry-PreferredTime-hint")" />
+            </div>
+            <div class="field">
+                <label for="inquiry-Message">Message</label>
+                @Error("Message")
+                <textarea id="inquiry-Message" name="Message" rows="5" maxlength="@InquiryValidator.MessageMax" aria-invalid="@Invalid("Message")" aria-describedby="@Described("Message")">@_values.Message</textarea>
+            </div>
+            <button class="button" type="submit">Send request</button>
+            <p class="form-consent">@ConsentLead@if (_privacyUrl is not null) { <text> See the <a href="@_privacyUrl" rel="noopener noreferrer">Privacy Policy</a>.</text> }</p>
+        </form>
+    </section>
+}
+
+@code {
+    [Parameter, EditorRequired] public ListingDetailModel Listing { get; set; } = null!;
+    /// <summary>The page's own title, repeated here with an "Error: " prefix after a failed post.</summary>
+    [Parameter] public string PageTitleText { get; set; } = "";
+    [CascadingParameter] private HttpContext? Http { get; set; }
+
+    private TenantInfo? _tenant;
+    private bool _ready, _failedPost;
+    private string? _pageMessage, _privacyUrl;
+    private string _token = "", _honeypot = "", _action = "";
+    private InquiryValues _values = new(LeadRequest.Question, "", "", "", "", "");
+    private Dictionary<string, string> _errors = new();
+
+    private DateTime Now => Time.GetUtcNow().UtcDateTime;
+    private bool IsPost => Http is not null && HttpMethods.IsPost(Http.Request.Method) && Http.Request.HasFormContentType;
+    private string ConsentLead => ConsentText(_tenant!.Name, includePrivacy: false);
+
+    /// <summary>The line stored with the lead: what the visitor saw next to the button.</summary>
+    public static string ConsentText(string tenantName, bool includePrivacy) =>
+        $"{tenantName} uses the information you send to respond to your request." + (includePrivacy ? " See the Privacy Policy." : "");
+
+    protected override void OnInitialized()
+    {
+        _tenant = Accessor.Current?.Tenant;
+        if (_tenant is null || !Delivery.IsConfigured(_tenant.Key)) return;
+        _ready = true;
+        _privacyUrl = Delivery.PrivacyUrl(_tenant.Key);
+        _action = Urls.Listing(Listing.ListingId, Listing.Slug) + "#inquiry";
+
+        if (IsPost)
+        {
+            var form = Http!.Request.Form;
+            _values = InquiryValidator.Normalize(form["Request"].ToString(), form["Name"].ToString(), form["Email"].ToString(), form["Phone"].ToString(), form["PreferredTime"].ToString(), form["Message"].ToString());
+            _token = form["t"].ToString();
+            _honeypot = form["reference_code"].ToString().Trim();
+            return;
+        }
+        _token = Tokens.Create(_tenant.Id, Listing.ListingId, Now);
+    }
+
+    private async Task SubmitAsync()
+    {
+        _errors = new();
+        _pageMessage = null;
+        _failedPost = false;
+        var tenant = _tenant!;
+        var now = Now;
+        var tokenValid = Tokens.TryRead(_token, out var tokenTenant, out var tokenListing, out var renderedUtc, out var submissionId);
+        var (verdict, reason) = LeadGuard.Check(tokenValid, tokenTenant, tokenListing, tenant.Id, Listing.ListingId, renderedUtc, now, _honeypot);
+        var id = tokenValid ? submissionId : Guid.NewGuid();
+
+        if (verdict == GuardVerdict.Spam)
+        {
+            // Never discarded and never visibly different from success: the receiving site stores it as spam.
+            await SaveAsync(id, now, LeadStatus.Spam, reason, signal: true);
+            Sent();
+            return;
+        }
+
+        if (verdict == GuardVerdict.Expired)
+        {
+            _token = Tokens.Create(tenant.Id, Listing.ListingId, now);
+            Fail("This form was open for a long time. Please send it again.");
+            return;
+        }
+
+        _errors = InquiryValidator.Validate(_values);
+        if (_errors.Count > 0)
+        {
+            _failedPost = true;
+            return;
+        }
+
+        if (!await SaveAsync(id, now, LeadStatus.New, "", signal: true))
+        {
+            Fail("We could not send your request. Please try again.");
+            return;
+        }
+        Sent();
+    }
+
+    /// <summary>Stores the lead (the snapshot comes from the server's own listing model, never from posted values). A repeat of the same rendered form stores nothing more.</summary>
+    private async Task<bool> SaveAsync(Guid submissionId, DateTime now, string status, string spamReason, bool signal)
+    {
+        var tenant = _tenant!;
+        try
+        {
+            await using var db = await Factory.CreateForTenantAsync(tenant.Id);
+            if (!await db.Leads.AnyAsync(l => l.SubmissionId == submissionId))
+            {
+                db.Leads.Add(new Lead
+                {
+                    TenantId = tenant.Id, SubmissionId = submissionId, CreatedUtc = now, Status = status, SpamReason = spamReason,
+                    Request = _values.Request == LeadRequest.Showing ? LeadRequest.Showing : LeadRequest.Question,
+                    Name = Clip(_values.Name, InquiryValidator.NameMax), Email = Clip(_values.Email, InquiryValidator.EmailMax), Phone = Clip(_values.Phone, InquiryValidator.PhoneMax),
+                    PreferredTime = Clip(_values.PreferredTime, InquiryValidator.PreferredTimeMax), Message = Clip(_values.Message, InquiryValidator.MessageMax),
+                    ConsentText = Clip(ConsentText(tenant.Name, _privacyUrl is not null), 1000),
+                    ListingId = Clip(Listing.ListingId, 40), ListingAddress = Clip(AddressLine(), 300), ListingPrice = Clip(Listing.PriceText, 40), ListingStatus = Clip(Listing.Status, 24),
+                    ListingUrl = Clip(Urls.CanonicalListing(Listing.ListingId), 500), IsRental = Listing.IsRental, SourceCode = Clip(Listing.SourceCode, 64),
+                    NextAttemptUtc = now
+                });
+                await db.SaveChangesAsync();
+            }
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is Microsoft.Data.SqlClient.SqlException { Number: 2601 or 2627 })
+        {
+            // The same submission id arrived twice at once; the first one is stored.
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError("An inquiry could not be stored: {Type}.", ex.GetType().Name);
+            return false;
+        }
+        if (signal) Drainer.Signal();
+        return true;
+    }
+
+    /// <summary>The address as the page shows it; blank when the address is withheld, so it can never reach the lead.</summary>
+    private string AddressLine() =>
+        Listing.AddressWithheld || Listing.Street is null ? "" : Listing.Street + (Listing.CityLine is null ? "" : ", " + Listing.CityLine);
+
+    private static string Clip(string text, int max) => text.Length <= max ? text : text[..max];
+
+    private void Sent() => Nav.NavigateTo("/inquiry/sent?listing=" + Uri.EscapeDataString(Listing.ListingId));
+
+    private void Fail(string message)
+    {
+        _pageMessage = message;
+        _failedPost = true;
+    }
+
+    private static string FieldId(string id) => "inquiry-" + id;
+
+    private string? Invalid(string id) => _errors.ContainsKey(id) ? "true" : null;
+
+    private string? Described(string id) => _errors.ContainsKey(id) ? FieldId(id) + "-error" : null;
+
+    private RenderFragment Error(string id) => b =>
+    {
+        if (!_errors.TryGetValue(id, out var message)) return;
+        b.OpenElement(0, "p");
+        b.AddAttribute(1, "class", "validation-message");
+        b.AddAttribute(2, "id", FieldId(id) + "-error");
+        b.OpenElement(3, "span");
+        b.AddAttribute(4, "class", "visually-hidden");
+        b.AddContent(5, "Error: ");
+        b.CloseElement();
+        b.AddContent(6, message);
+        b.CloseElement();
+    };
+}

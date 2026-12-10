@@ -9,7 +9,7 @@ public static class SiteEndpoints
     public const string NoIndexHeaderValue = "noindex, nofollow";
 
     /// <summary>The prefixes an indexable site asks crawlers to leave alone (LS 8.1).</summary>
-    public static readonly string[] DisallowedPrefixes = ["/admin", "/account", "/internal", "/api/", "/my/"];
+    public static readonly string[] DisallowedPrefixes = ["/admin", "/account", "/internal", "/api/", "/my/", "/inquiry/"];
 
     public static void MapSiteEndpoints(this WebApplication app)
     {
@@ -32,12 +32,20 @@ public static class SiteEndpoints
 
         // Answers on every host, the admin-only host included (LS 8.1).
         app.MapGet("/robots.txt", (HttpContext ctx, IndexingPolicy policy) =>
-            Results.Text(RobotsBody(policy.IsIndexable(ctx)), "text/plain", Encoding.UTF8));
+            Results.Text(RobotsBody(policy.IsIndexable(ctx), (ctx.Items[Tenancy.TenantContext.ItemKey] as Tenancy.TenantContext)?.CanonicalOrigin), "text/plain", Encoding.UTF8));
+
+        // The sitemap exists only while the site may be indexed (L16 4.4): the same rule as robots.txt.
+        app.MapGet("/sitemap.xml", async (HttpContext ctx, IndexingPolicy policy, SiteMap map) =>
+        {
+            if (!policy.IsIndexable(ctx) || ctx.Items[Tenancy.TenantContext.ItemKey] is not Tenancy.TenantContext { Tenant: { } tenant }) return Results.NotFound();
+            ctx.Response.Headers.CacheControl = "public, max-age=3600";
+            return Results.Text(await map.GetAsync(tenant, ctx.RequestAborted), "application/xml", Encoding.UTF8);
+        });
     }
 
-    public static string RobotsBody(bool indexable) =>
+    public static string RobotsBody(bool indexable, string? canonicalOrigin = null) =>
         indexable
-            ? "User-agent: *\n" + string.Concat(DisallowedPrefixes.Select(p => $"Disallow: {p}\n"))
+            ? "User-agent: *\n" + string.Concat(DisallowedPrefixes.Select(p => $"Disallow: {p}\n")) + (string.IsNullOrEmpty(canonicalOrigin) ? "" : $"Sitemap: {canonicalOrigin}/sitemap.xml\n")
             : "User-agent: *\nDisallow: /\n";
 
     /// <summary><c>X-Robots-Tag: noindex, nofollow</c> on every response that is not indexable. Registered early so redirects carry it; decided when the
@@ -54,18 +62,4 @@ public static class SiteEndpoints
             await next(context);
         });
 
-    /// <summary>The three static security headers on every response (D1.2). No CSP yet (L16).</summary>
-    public static IApplicationBuilder UseStaticResponseHeaders(this IApplicationBuilder app) =>
-        app.Use(async (context, next) =>
-        {
-            context.Response.OnStarting(() =>
-            {
-                var headers = context.Response.Headers;
-                headers["X-Content-Type-Options"] = "nosniff";
-                headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
-                headers["X-Frame-Options"] = "DENY";
-                return Task.CompletedTask;
-            });
-            await next(context);
-        });
 }

@@ -65,8 +65,8 @@ A small class library that is the executable form of `SEARCH_URL_CONTRACT.md`. I
 | Search URL building | `ListingSearch.Contract` (`SearchQuery` full parse and serialize; `SearchLinks`) | Its own small link builder written against the contract document (it builds links, and canonicalizes a pasted search link; it does nothing else) | The **contract document and its test vectors**, implemented as tests in both repos. Not by sharing source |
 | `ReturnLink` | `ListingSearch.Contract` | Not needed (only the search service validates return URLs) | n/a |
 | `BrandColor` / `BrandPalette` | `ListingSearch.Web/Common` (tenant colours, slice B1) | Removed there (its tokens are fixed) | n/a |
-| `LeadGuard` (honeypot, timing, limits) | `ListingSearch.Web/Common` | Its own copy | Nothing |
-| `IEmailSender`, `SmtpEmailSender` (MailKit), `LogEmailSender`, outbox | `ListingSearch.Web/Common` | Its own copy | Nothing |
+| `LeadGuard`, `LeadFormToken` (honeypot, timing, signed form token) | `ListingSearch.Web/Common/Leads` | Its own copy (tenant and listing in the token instead of a form slug) | Nothing |
+| Lead delivery: `LeadDrainer` (the outbox pattern, applied to leads), `HttpLeadSender`, `LogLeadSender`. No mail code on the search site (D-1) | `ListingSearch.Web/Common/Leads` | The inbox and `/internal/leads/listing` intake (S16) | The **lead intake contract** `LEAD_INTAKE_CONTRACT.md` and its fixture, tested in both repos |
 | `Slug` | `ListingSearch.Web/Common` | Its own copy | Nothing |
 | Deploy helpers: `TrustedProxies`, `ClientAddress`, `StartupChecks`, `SitePaths`, `DatabaseHealthCheck`, the `/internal/diag` endpoint, `scripts/make-schema.ps1`, the Web Deploy profile | `ListingSearch.Web/Common` and `scripts` (slice D1), adapted for tenancy | The originals (`src/BeautifulDay.Web/Common`), proven on the same host | Nothing. Copied once from brokerage commit `342e38c`, each file with a comment naming its origin |
 | Scale tokens and base element rules of the stylesheet | `wwwroot/css/search.css` (slice B1) | `wwwroot/css/site.css` | Nothing. The brokerage look reaches a tenant site as **tenant data** (colours, font pair, logo), never as shared CSS; see LS section 9 |
@@ -80,7 +80,7 @@ Rules:
 
 ## 2. Stack and rendering model
 
-- .NET 10, Blazor Web App template, EF Core 10, SQL Server (LocalDB in development), ASP.NET Core Identity (from L10), MailKit (from L8). xUnit, `Microsoft.AspNetCore.Mvc.Testing` and AngleSharp for tests. No other package without an architect decision.
+- .NET 10, Blazor Web App template, EF Core 10, SQL Server (LocalDB in development), ASP.NET Core Identity (from L10). Listing inquiries are delivered to the brokerage site over HTTPS (L8), so there is no mail library here. xUnit, `Microsoft.AspNetCore.Mvc.Testing` and AngleSharp for tests. No other package without an architect decision.
 - **The whole application is static server-side rendered Razor components, admin included** (changed 2026-12-08, decision A-1). No interactive render mode, no SignalR circuit, and `blazor.web.js` is not referenced anywhere. Reasons: crawlable HTML, every page state is a shareable URL (the whole point of a link-out search), no circuit memory per visitor on shared hosting, nothing depends on WebSockets passing through Cloudflare and IIS, and the sibling brokerage site runs its admin this way on the same host.
   - Search and filter forms are `<form method="get">`. Lead forms and admin forms are POST with antiforgery (`[SupplyParameterFromForm]`), Post/Redirect/Get.
   - Small client behaviours (photo gallery, mortgage calculator, map, copy-link, favorite toggle, admin conveniences such as a colour preview) are vendored ES modules in `wwwroot/js`, loaded per page with `<script type="module" src>`. No inline script, no inline style, no CDN, no npm build step. Every page works without JavaScript.
@@ -103,7 +103,7 @@ Rules:
 - **Startup checks:** outside Development the app validates configuration, folders and database before serving and refuses to start with one message that begins `Startup checks failed:` and lists every failure, with no secret in it.
 - **Indexing is closed by default** (LS section 8.1): a response is indexable only in Production, with `Indexing:LaunchApproved` true, on a tenant's primary host, for a tenant with no sample source. Everything else carries `X-Robots-Tag: noindex, nofollow`, a `noindex` meta and a `robots.txt` of `Disallow: /`.
 - **Public form protection (from L8):** antiforgery, `LeadGuard`, and the ASP.NET rate limiter partitioned by `ClientAddress`. Cloudflare Turnstile is a later option, not a v1 dependency.
-- **Email (from L8):** a lead is saved first, then mailed through a small outbox table drained by a background service. A mail failure never loses a lead.
+- **Leads (from L8):** an inquiry is saved first (`Lead` table), then delivered to the brokerage site by a background worker with retry (1 minute to 24 hours, eight attempts); a delivery failure never loses a lead. No email is sent from the search site (D-1).
 - **Security headers:** D1 sends `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin` and `X-Frame-Options: DENY` (link-out, never framed). L16 adds the CSP: self only, plus the configured map tile host and each source's configured media hosts in `img-src`. Nothing built before L16 may need an inline script or inline style.
 - **Hosting:** one monsterasp.net site (IIS, in-process, the `web.config` the SDK generates), one SQL Server database reachable only from the hosted site, Cloudflare in front (proxied, SSL mode Full (strict)). `/healthz` checks the database. `GET /internal/diag` (token-protected) reports what the host really does.
 - **Background work on IIS:** the app pool can idle. Timed jobs run in a `BackgroundService` and also behind token-protected `POST /internal/run/{job}` endpoints (header `X-Internal-Token` equal to `Internal:JobToken`, at least 32 characters, fixed-time comparison; otherwise the ordinary 404), so an external scheduler can wake the app and trigger them.
@@ -135,7 +135,10 @@ Rules:
 | `Sources:{code}:LeaseFrequencyField` | The feed field that says how a rental price is quoted (L10-R); blank turns it off; a bad name is refused naming the key | `roam`: `Lease_sp_Details_co_Lease_sp_Amount_sp_Frequency` | blank it in the server file to roll back |
 | `Sources:{code}:MediaHosts`, `Sources:{code}:ExcludePropertyTypes` | Exact host names a photo URL may use (empty: any https host); `PropertyType` values not stored | absent | `roam`: the two Spark photo hosts; no excluded types |
 | `Seed:TenantContact:{key}:Phone`, `:Email` | Footer contact for a seeded tenant; fills blank columns once | absent | `beautifulday`: the brokerage office phone and email |
-| `Email:*` | SMTP (L8) | log sender | **secret** |
+| `Leads:{tenant}:IntakeUrl`, `Leads:{tenant}:Token`, `Leads:{tenant}:PrivacyUrl` | Where a tenant's listing inquiries go (L8): an absolute https intake address, the shared token (**secret**, 32 characters or more, `X-Internal-Token`) and the optional privacy page. Inquiry forms exist only while the first two are valid. In Development the URL `log` selects a logging sender | absent | `beautifulday`: `https://www.beautifuldayrealty.com/internal/leads/listing`; the token only in the server file |
+| `Leads:RateLimit:Permits`, `:WindowMinutes`, `Leads:Worker:Enabled` | Inquiry posts per client address (5 per 10 minutes) and the delivery worker switch | 5, 10, true | same |
+| `Security:CspMode`, `Security:HstsDays` | `enforce` (default), `report` or `off` for the Content-Security-Policy; the HSTS lifetime in days (1 to 730) | `enforce`, 30 | `enforce`; 365 at launch |
+| `RateLimit:SearchPerMinute`, `:ListingPerMinute`, `:SitemapPerMinute` | GET limits per client address (L16) | 60, 120, 10 | same |
 
 ## 5. Environments and domains
 

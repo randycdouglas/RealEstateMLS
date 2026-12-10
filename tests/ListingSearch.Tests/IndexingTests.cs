@@ -153,7 +153,7 @@ public sealed class ProductionIndexingTests : IAsyncLifetime
         Assert.False(search.Headers.Contains("X-Robots-Tag"));
         Assert.Empty(new HtmlParser().ParseDocument(await search.Content.ReadAsStringAsync()).QuerySelectorAll("meta[name=robots]"));
         var robots = RobotsLines(await primary.GetStringAsync("/robots.txt"));
-        Assert.Equal("User-agent: *\nDisallow: /admin\nDisallow: /account\nDisallow: /internal\nDisallow: /api/\nDisallow: /my/\n", robots);
+        Assert.Equal("User-agent: *\nDisallow: /admin\nDisallow: /account\nDisallow: /internal\nDisallow: /api/\nDisallow: /my/\nDisallow: /inquiry/\nSitemap: https://real.test/sitemap.xml\n", robots);
 
         foreach (var (host, path) in new[] { ("second.real.test", "/search"), ("platform.real.test", "/search?account=real"), ("admin.real.test", "/robots.txt") })
         {

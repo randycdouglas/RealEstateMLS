@@ -305,12 +305,12 @@ public class ComplianceTests : IClassFixture<SearchDataFactory>
         Assert.Empty(sold.QuerySelectorAll(".listing-card"));
         var (_, both) = await Fetch("/search?status=active,pending,sold&maxPrice=191000&minPrice=189000");
         Assert.Empty(both.QuerySelectorAll(".listing-card"));
-        Assert.Equal(HttpStatusCode.NotFound, (await Fetch("/listing/FX-SOLD")).Status);
+        Assert.Equal(HttpStatusCode.Gone, (await Fetch("/listing/FX-SOLD")).Status);   // known to the tenant, no longer shown (L16 4.6)
         Assert.Equal(HttpStatusCode.OK, (await Fetch("/listing/FX-PENDING")).Status);
 
         await WithSource(s => s.DisplayableStatuses = "Active", async () =>
         {
-            Assert.Equal(HttpStatusCode.NotFound, (await Fetch("/listing/FX-PENDING")).Status);
+            Assert.Equal(HttpStatusCode.Gone, (await Fetch("/listing/FX-PENDING")).Status);
             var (_, pending) = await Fetch("/search?status=pending");
             Assert.Empty(pending.QuerySelectorAll(".listing-card"));
         });
@@ -329,7 +329,7 @@ public class ComplianceTests : IClassFixture<SearchDataFactory>
 
         await WithSource(s => { s.DisplayableStatuses = "Active,Pending,Closed"; s.SoldDisplayMonths = 6; }, async () =>
         {
-            Assert.Equal(HttpStatusCode.NotFound, (await Fetch("/listing/FX-SOLD")).Status);
+            Assert.Equal(HttpStatusCode.Gone, (await Fetch("/listing/FX-SOLD")).Status);   // known to the tenant, no longer shown (L16 4.6)
             var (_, results) = await Fetch("/search?status=sold");
             Assert.Empty(results.QuerySelectorAll(".listing-card"));
         }, l => l.CloseDate = DateTime.UtcNow.AddMonths(-12), "FX-SOLD");
@@ -374,7 +374,7 @@ public class ComplianceTests : IClassFixture<SearchDataFactory>
         var pages = typeof(ListingSearch.Web.Components.App).Assembly.GetTypes()
             .Where(t => t.GetCustomAttributes(typeof(Microsoft.AspNetCore.Components.RouteAttribute), false).Length > 0)
             .Select(t => t.Name).Order().ToList();
-        Assert.Equal(["Home", "Listing", "NotFound", "Search"], pages);
+        Assert.Equal(["Home", "InquirySent", "Listing", "NotFound", "Search"], pages);   // InquirySent shows no listing data
         await Task.CompletedTask;
     }
 

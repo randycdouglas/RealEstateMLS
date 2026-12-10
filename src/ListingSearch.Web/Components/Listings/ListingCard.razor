@@ -4,7 +4,7 @@
     <div class="listing-card__photo">
         @if (!string.IsNullOrEmpty(Item.PhotoUrl))
         {
-            <img src="@Item.PhotoUrl" width="800" height="600" loading="lazy" alt="@PhotoAlt" />
+            <img src="@Item.PhotoUrl" width="800" height="600" loading="@(Eager ? "eager" : "lazy")" decoding="async" alt="@PhotoAlt" />
         }
         else
         {
@@ -36,6 +36,9 @@
 
 @code {
     [Parameter, EditorRequired] public ListingCardModel Item { get; set; } = null!;
+
+    /// <summary>The first cards of a page load their photo at once; the rest wait until they are near the screen.</summary>
+    [Parameter] public bool Eager { get; set; }
 
     private string PhotoAlt => Item.AddressWithheld || Item.Street is null ? "Photo of listing " + Item.ListingId : "Photo of " + Item.Street;
 

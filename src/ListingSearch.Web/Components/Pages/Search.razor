@@ -8,20 +8,26 @@
 
 @if (Accessor.Current?.Tenant is { } tenant)
 {
-    <PageTitle>@(IsRentals ? "Rentals" : "Homes for sale") · @tenant.Name</PageTitle>
+    <PageTitle>@TitleText(tenant)</PageTitle>
     <HeadContent>
-        <link rel="canonical" href="@Urls.CanonicalSearch(_effective)" />
+        <link rel="canonical" href="@Urls.CanonicalSearch(Canonical(_effective))" />
+        <meta name="description" content="@DescriptionText(tenant)" />
+        @if (_result is { Items.Count: > 0 } && ListingText.PhotoOrigin(_result.Items[0].PhotoUrl) is { } photoOrigin)
+        {
+            <link rel="preconnect" href="@photoOrigin" />
+        }
+        <RobotsMeta NoIndex="@(_result is not { State: SearchState.Ready } || !SearchIndexing.IsIndexable(_effective))" />
         @if (_result is { Page: > 1 } previous)
         {
-            <link rel="prev" href="@Urls.CanonicalSearch(_effective with { Page = previous.Page - 1 })" />
+            <link rel="prev" href="@Urls.CanonicalSearch(Canonical(_effective) with { Page = previous.Page - 1 })" />
         }
         @if (_result is { } next && next.Page < next.Pages)
         {
-            <link rel="next" href="@Urls.CanonicalSearch(_effective with { Page = next.Page + 1 })" />
+            <link rel="next" href="@Urls.CanonicalSearch(Canonical(_effective) with { Page = next.Page + 1 })" />
         }
     </HeadContent>
     <div class="container">
-        <h1>@(IsRentals ? "Rentals" : "Homes for sale")</h1>
+        <h1>@Heading</h1>
         @if (_result is { State: SearchState.Unavailable })
         {
             <DataUnavailableNotice />
@@ -73,9 +79,9 @@
             else
             {
                 <ul class="@(_effective.View == "grid" ? "results results--grid" : "results results--list")">
-                    @foreach (var item in _result.Items)
+                    @foreach (var (item, index) in _result.Items.Select((item, index) => (item, index)))
                     {
-                        <li class="results__item"><ListingCard Item="item" /></li>
+                        <li class="results__item"><ListingCard Item="item" Eager="@(index < 2)" /></li>
                     }
                 </ul>
                 @if (_result.Capped)
@@ -121,6 +127,19 @@ else
     }
 
     private bool IsRentals => _effective.Type.Count == 1 && _effective.Type[0] == "rental";
+
+    /// <summary>"Homes for sale" or "Rentals", with " in City" when exactly one city is chosen.</summary>
+    private string Heading => (IsRentals ? "Rentals" : "Homes for sale") + (_effective.City.Count == 1 ? " in " + _effective.City[0] : "");
+
+    /// <summary>The canonical form of a search drops only the layout choice: the list and grid views show the same results.</summary>
+    private static SearchQuery Canonical(SearchQuery query) => query with { View = "list" };
+
+    private string TitleText(TenantInfo tenant) => Heading + (_effective.Page > 1 ? " · page " + _effective.Page : "") + " · " + tenant.Name;
+
+    private string DescriptionText(TenantInfo tenant) =>
+        _result is { State: SearchState.Ready } r
+            ? $"Browse {ListingText.Number(r.Total)} {(IsRentals ? "rentals" : "homes for sale")}{(_effective.City.Count == 1 ? " in " + _effective.City[0] : "")} with {tenant.Name}."
+            : $"Search {(IsRentals ? "rentals" : "homes for sale")} with {tenant.Name}.";
 
     private string CountText(SearchResult result) => result.Total switch
     {

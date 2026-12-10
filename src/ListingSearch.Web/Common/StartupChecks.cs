@@ -37,6 +37,15 @@ public static partial class StartupChecks
             if (!string.IsNullOrEmpty(token) && token.Length < 20)
                 logger.LogWarning("Sources:{Code}:AccessToken is shorter than 20 characters.", source.Key);
         }
+        foreach (var tenant in config.GetSection("Leads").GetChildren().Where(c => c.Key is not ("RateLimit" or "Worker")))
+        {
+            var url = tenant["IntakeUrl"];
+            if (string.IsNullOrWhiteSpace(url)) continue;
+            if (!Leads.LeadDelivery.IsHttpsUrl(url.Trim()))
+                logger.LogWarning("Leads:{Tenant}:IntakeUrl is not an absolute https address; inquiry forms are off for that tenant.", tenant.Key);
+            else if ((tenant["Token"] ?? "").Trim().Length < Leads.LeadDelivery.MinimumTokenLength)
+                logger.LogWarning("Leads:{Tenant}:IntakeUrl is set but Leads:{Tenant}:Token is missing or shorter than {Minimum} characters; inquiry forms are off for that tenant.", tenant.Key, tenant.Key, Leads.LeadDelivery.MinimumTokenLength);
+        }
         if (failures.Count == 0) return;
 
         var message = Prefix + string.Concat(failures.Select(f => Environment.NewLine + "- " + f));
@@ -92,6 +101,9 @@ public static partial class StartupChecks
             foreach (var (key, folder) in resolved)
                 if (!SitePaths.IsWritable(folder)) failures.Add($"{key}: the folder '{folder}' cannot be created or written.");
         }
+
+        // 6. Security headers: photo hosts and the HSTS lifetime.
+        failures.AddRange(SecurityHeaders.Errors(config));
 
         // 5. Forwarded header entries.
         failures.AddRange(trusted.Errors);

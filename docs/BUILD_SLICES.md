@@ -205,7 +205,7 @@ The slice can be built before the owner has created the monsterasp site and data
 
 - `TrustedProxies`, `ClientAddress` and the forwarded-headers set-up exactly as the brokerage originals: `XForwardedProto` only, `ForwardLimit` 1, `KnownIPNetworks` (not the obsolete `KnownNetworks`), framework defaults cleared, used only when the list is not empty.
 - HTTPS redirection (308, port 443) and HSTS (30 days, no `includeSubDomains`, no preload) outside Development, behind `Security:HttpsRedirect` and `Security:Hsts`.
-- Three static response headers on every response: `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY`. No CSP yet (L16).
+- Three static response headers on every response: `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY`. The Content-Security-Policy and the further headers arrived with L16.
 - Middleware order (the indexing header is registered early so redirects carry it, and decided when the response starts, by which time the tenant is known or known to be absent): forwarded headers → indexing header → HTTPS redirection → HSTS → static response headers → exception handler and status pages → tenant resolution (which contains the admin-path and host rules of LS 2.2) → antiforgery → endpoints.
 
 ### D1.3 Data protection, paths, startup checks, health, diagnostics
@@ -321,14 +321,16 @@ Acceptance:
 
 ## L8. Inquiry and leads
 
-Scope: `LeadGuard`, `IEmailSender` with SMTP (MailKit) and log senders in `ListingSearch.Web/Common`; `Lead`, `OutboxEmail`, outbox service; "Ask about this property" and "Request a tour" on detail, contact form on search home; antiforgery; the rate limiter partitioned by `ClientAddress`; notification email with listing snapshot and compliance-safe content. Forms are hidden while the tenant's `LeadNotifyEmails` is blank (nobody would receive the lead).
+Design: `L8_L16_INQUIRY_HARDENING_DESIGN.md`. Supersedes the earlier plan (own SMTP, outbox and inbox on the search site): a listing inquiry becomes a lead in the Beautiful Day Realty inbox (BDR slice S16), delivered server to server (D-1). Wire format: `LEAD_INTAKE_CONTRACT.md`.
+
+Scope: `Lead` table (migration `Leads`), `LeadGuard` and `LeadFormToken` (owned copies from the brokerage site), `InquiryValidator`, `LeadDelivery` settings, `HttpLeadSender` and `LogLeadSender`, `LeadDrainer` and worker (signal on save, every 60 seconds, backoff 1 minute to 24 hours, eight attempts), `POST /internal/run/leads`, `leads {tenant}` lines in `/internal/diag`; `InquiryForm` on the listing page ("Ask about this property"), `/inquiry/sent`; rate limit of 5 inquiry posts per client address per 10 minutes; 64 KB body cap; friendly 400 on a failed antiforgery check. Forms exist only while the tenant has an https `Leads:{tenant}:IntakeUrl` and a `Leads:{tenant}:Token` of at least 32 characters (D-2 to D-6 in `DESIGN_DECISIONS.md`).
 
 Acceptance:
 
-- A valid inquiry stores a lead with tenant, listing snapshot and originating URL, and queues mail to that tenant's `LeadNotifyEmails` only.
-- Honeypot or too-fast posts get the thank-you page, are stored as `Spam`, and send no email; the sixth post from one client address within 10 minutes gets 429; with the mail sender failing, the lead is still saved and the outbox row retries.
-- A lead created on tenant A is invisible to tenant B's queries (leak test).
-- With `LeadNotifyEmails` blank no lead form is rendered and a direct POST is 404.
+- A valid inquiry is saved first (tenant, snapshot taken from the server's own listing model, canonical URL, consent line), then delivered with the token header; a 503, 404 or timeout retries with backoff; a 400 gives up at once; the lead is never lost.
+- Honeypot, too-fast and bad-token posts look like success, are saved with a spam reason and delivered flagged.
+- A withheld address is never in the lead. The form says the request goes to the brokerage, not the listing brokerage, and never pushes the listing attribution down (ROAM IDX 18.2.12, 18.3.4, 18.3.16).
+- Tenant A's lead is invisible to tenant B's queries and is never delivered with B's settings. With no URL or token there is no form and a direct POST is 404.
 
 ## L9. Map search
 
@@ -411,13 +413,15 @@ Acceptance:
 
 ## L16. Hardening and SEO
 
-Scope: CSP (self; map tile host; each source's `MediaHosts` in `img-src`; no inline script or style), rate limits for search pages and `/api/pins` (LS section 12), `Tenant.IndexingApproved` as the fifth indexing condition, per-tenant `sitemap.xml` (presets and displayable listings; served only when indexable) and the `Sitemap:` line, full tenant leak-sweep test over all public and admin routes, `IgnoreQueryFilters` grep test, review of HSTS length. (Deploy mechanics moved to D1.)
+Design: `L8_L16_INQUIRY_HARDENING_DESIGN.md` section 4. `Tenant.IndexingApproved` is deferred to L10 (D-7), and tenant and source lookup caching too (D-8; only the city list, 60 seconds, and the sitemap, 15 minutes, are cached here).
+
+Scope: Content-Security-Policy on every response (`default-src 'self'`; images from `self` plus each source's `MediaHosts`, or `https:` when a source lists none; `Security:CspMode` enforce, report or off), `Permissions-Policy`, `Cross-Origin-Opener-Policy`, `no-transform` on HTML, `Security:HstsDays`; GET rate limits for `/search` (60 a minute), `/listing/*` (120) and `/sitemap.xml` (10); per-tenant `sitemap.xml` and the `Sitemap:` line and `Disallow: /inquiry/` in `robots.txt`, only while indexable; `noindex, follow` on filtered search pages, not-found, gone and thank-you pages; titles and descriptions; JSON-LD on the listing page; 410 for a listing the tenant once had; first-photo priority and preconnect; leak sweep and `IgnoreQueryFilters` grep tests.
 
 Acceptance:
 
-- Leak sweep and grep tests pass.
-- Every public page passes with the CSP enforced (browser console clean), including the gallery, map and remote listing photos.
-- A sample tenant has no sitemap and stays non-indexable; a real, approved tenant on its primary host is indexable and its sitemap lists only displayable listings.
+- Every public page passes with the CSP enforced (no inline script or style; browser console clean, including the gallery and remote listing photos); the production header is exact.
+- A sample tenant has no sitemap and stays non-indexable; a real, launched tenant on its primary host is indexable and its sitemap lists only displayable listings on the canonical origin.
+- The 61st search page in a minute is a 429; assets are never limited.
 
 ## L17. Spark RESO Web API provider (ROAM MLS)
 

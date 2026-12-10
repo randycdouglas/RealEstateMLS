@@ -19,10 +19,10 @@ public sealed record ListingDetailModel(
     int? Beds, decimal? Baths, int? Sqft, decimal? LotAcres, int? YearBuilt,
     IReadOnlyList<string> Tags, string? Remarks, double? Latitude, double? Longitude,
     IReadOnlyList<PhotoModel> Photos, IReadOnlyList<OpenHouseModel> OpenHouses, IReadOnlyList<DetailSection> Sections,
-    AttributionModel Attribution, string IdLabel, bool IsRental = false, string PriceText = "");
+    AttributionModel Attribution, string IdLabel, bool IsRental = false, string PriceText = "", bool IsOwnListing = false, string SourceCode = "", DateTime? OnMarketDate = null);
 
 /// <summary>Detail lookups (LS 7.1): by MLS number, within the current tenant's sources only, through the same visibility filter as results.</summary>
-public sealed class ListingDetailService(IDbContextFactory<SearchDbContext> factory, TenantSources sources, TimeProvider time)
+public sealed class ListingDetailService(IDbContextFactory<SearchDbContext> factory, TenantSources sources, TimeProvider time, Tenancy.TenantAccessor accessor)
 {
     public async Task<ListingDetailModel?> GetAsync(string listingId, CancellationToken ct = default)
     {
@@ -38,7 +38,21 @@ public sealed class ListingDetailService(IDbContextFactory<SearchDbContext> fact
             .Include(x => x.Media.OrderBy(m => m.Order))
             .Include(x => x.OpenHouses.Where(o => o.EndUtc > now).OrderBy(o => o.StartUtc))
             .FirstOrDefaultAsync(ct);
-        return l is null ? null : Build(l, tenantSources.First(s => s.Id == l.SourceId));
+        return l is null ? null : Build(l, tenantSources.First(s => s.Id == l.SourceId), accessor.Current?.Tenant?.OfficeMlsIds ?? []);
+    }
+
+    /// <summary>
+    /// True when the listing exists in one of the tenant's own sources but may not be shown (sold and past the window, removed from the feed, withheld by the seller):
+    /// the page answers 410 "no longer available" instead of 404 (L16 4.6). Another tenant's listing, or a number nobody has, is not known here.
+    /// </summary>
+    public async Task<bool> WasKnownAsync(string listingId, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(listingId) || listingId.Length > 100) return false;
+        var id = listingId.Trim();
+        var sourceIds = (await sources.GetAsync(ct)).Select(s => s.Id).ToList();
+        if (sourceIds.Count == 0) return false;
+        await using var db = await factory.CreateDbContextAsync(ct);
+        return await db.Listings.AsNoTracking().AnyAsync(l => sourceIds.Contains(l.SourceId) && l.ListingId == id, ct);
     }
 
     /// <summary>The listing a typed MLS number names, for the search box shortcut. Null when it names nothing the tenant may show.</summary>
@@ -56,7 +70,7 @@ public sealed class ListingDetailService(IDbContextFactory<SearchDbContext> fact
         return hit is null ? null : (hit.ListingId, hit.InternetAddressDisplayYN ? hit.AddressSlug : "");
     }
 
-    private static ListingDetailModel Build(Listing l, SourceView source)
+    private static ListingDetailModel Build(Listing l, SourceView source, IReadOnlyList<string> ownOfficeIds)
     {
         var withheld = !l.InternetAddressDisplayYN;
         var street = withheld ? null : ListingText.Street(l.StreetNumber, l.StreetName, l.UnitNumber, l.UnparsedAddress);
@@ -78,7 +92,8 @@ public sealed class ListingDetailService(IDbContextFactory<SearchDbContext> fact
             withheld ? null : l.Latitude, withheld ? null : l.Longitude,
             photos, l.OpenHouses.Select(o => new OpenHouseModel(o.StartUtc, o.EndUtc, o.Remarks)).ToList(), Sections(l),
             AttributionModel.For(source.AttributionOnDetail, l.ListOfficeName, l.ListAgentFullName, l.ListOfficePhone, l.ListAgentPreferredPhone, l.ListAgentEmail, source.ShowSource ? source.MlsName : null), source.ListingIdLabel, l.TypeBucket == "rental",
-            ListingText.DisplayPrice(l.StandardStatus == "Closed" && l.ClosePrice is { } closed ? closed : l.ListPrice, l.TypeBucket == "rental", l.PropertyType, l.LeaseAmountFrequency));
+            ListingText.DisplayPrice(l.StandardStatus == "Closed" && l.ClosePrice is { } closed ? closed : l.ListPrice, l.TypeBucket == "rental", l.PropertyType, l.LeaseAmountFrequency),
+            !string.IsNullOrWhiteSpace(l.ListOfficeMlsId) && ownOfficeIds.Contains(l.ListOfficeMlsId.Trim(), StringComparer.OrdinalIgnoreCase), source.Code, l.OnMarketDate);
     }
 
     private static readonly Regex Camel = new(@"(?<=[a-z0-9])(?=[A-Z])", RegexOptions.Compiled);

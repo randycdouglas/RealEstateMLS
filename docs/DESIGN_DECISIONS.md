@@ -116,3 +116,18 @@ Confirmations of decisions taken here:
 14. **E-1:** the first online version shows sample listings without the compliance footer (L5) and without lead forms (L8); it is unlaunched and not indexable.
 15. **E-4:** no demo tenant in production.
 16. Brokerage facts shown on the search site (phone, email, office address, licence line, lead notification address, the brokerage's ROAM office id) stay blank and hidden until you supply them; they are entered as tenant data, not code.
+
+## Leads (L8, L16; `L8_L16_INQUIRY_HARDENING_DESIGN.md`)
+
+| # | Decision |
+|---|---|
+| D-1 | A listing inquiry on the search site becomes a lead in the Beautiful Day Realty inbox: the search site posts server to server to a token-protected intake address (`LEAD_INTAKE_CONTRACT.md`). There is no MailKit, SMTP or inbox on the search site. This replaces the earlier plan in BUILD_SLICES L8, ARCHITECTURE 1.2/2/3/4/6 and LS 7.6, written before the brokerage site had its own inbox (S6). |
+| D-2 | The search site saves the inquiry locally first and then delivers with retry (the `Leads` table is the queue). A failure never loses a lead. |
+| D-3 | A dedicated secret: `Leads:{tenant}:Token` here and `Leads:IntakeToken` there, the same value of at least 32 characters, sent in the header `X-Internal-Token` and compared in fixed time. |
+| D-4 | Leads route to the brokerage office only (its notification addresses); no agent is chosen. |
+| D-5 | Spam verdicts (honeypot, too fast, bad token) are delivered flagged; the brokerage site stores them as spam without mail so the owner can rescue one. |
+| D-6 | One form on the listing page, with a choice of question or showing. No contact form on the search home. |
+| D-7 | `Tenant.IndexingApproved` is deferred to L10 (before a second real tenant). |
+| D-8 | Tenant and source lookup caching is deferred to L10; L16 caches only the city list (60 seconds) and the sitemap (15 minutes). |
+
+IDX (ROAM_IDX_RULES.md): the form says the request goes to the brokerage and not to the listing brokerage (18.3.16); it never replaces or pushes down the listing attribution (18.2.12, 18.3.4); it says nothing about the seller (18.3.13); the lead carries only a minimal snapshot, and a withheld address is never sent.

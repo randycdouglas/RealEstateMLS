@@ -3,7 +3,7 @@
 
   Run it yourself:   .\scripts\make-server-settings.ps1
     -ServerFile  the copy of the server's appsettings.Local.json you downloaded (default: Downloads)
-    -Prompt      type the token at a hidden prompt instead of reading it from user-secrets
+    -Prompt      type the Spark token at a hidden prompt instead of keeping the one already in the server file (or reading user-secrets)
     -Remove      take the token key out of the file instead of adding it (token withdrawn)
 
   Why: the server file is loaded with reloadOnChange, and a hand edit that leaves malformed JSON can blank the connection string.
@@ -37,7 +37,11 @@ if ($Remove) {
 }
 else {
     $token = $null
-    if (-not $Prompt) {
+    # Keep the token already in the server file (20 characters or more) unless -Prompt was given.
+    if (-not $Prompt -and $settings.ContainsKey('Sources') -and $settings['Sources'] -is [System.Collections.IDictionary] -and $settings['Sources'].ContainsKey('roam') -and $settings['Sources']['roam'] -is [System.Collections.IDictionary] -and "$($settings['Sources']['roam']['AccessToken'])".Length -ge 20) {
+        $token = "$($settings['Sources']['roam']['AccessToken'])"
+    }
+    if (-not $token -and -not $Prompt) {
         $line = dotnet user-secrets list --project $project | Where-Object { $_ -like 'Sources:roam:AccessToken*' } | Select-Object -First 1
         if ($line) { $token = ($line -replace '^[^=]*=', '').Trim() }
         $line = $null
@@ -56,6 +60,7 @@ else {
 
 # L10-A: the listing-area settings key. Keep the one already in the server file; otherwise make a new random one. Never printed.
 $settingsToken = $null
+$leadToken = $null
 if ($settings.ContainsKey('Internal') -and $settings['Internal'] -is [System.Collections.IDictionary] -and $settings['Internal'].ContainsKey('SettingsToken') -and "$($settings['Internal']['SettingsToken'])".Length -ge 32) {
     $settingsToken = "$($settings['Internal']['SettingsToken'])"
 }
@@ -66,6 +71,21 @@ else {
     $bytes = $null
     if (-not $settings.ContainsKey('Internal') -or $settings['Internal'] -isnot [System.Collections.IDictionary]) { $settings['Internal'] = @{} }
     $settings['Internal']['SettingsToken'] = $settingsToken
+}
+
+# L8: the key for listing inquiries sent to the Beautiful Day Realty site (Leads:beautifulday:Token here, Leads:IntakeToken there). Keep the one already in the file; otherwise make a new random one. Never printed.
+$leadToken = $null
+if ($settings.ContainsKey('Leads') -and $settings['Leads'] -is [System.Collections.IDictionary] -and $settings['Leads'].ContainsKey('beautifulday') -and $settings['Leads']['beautifulday'] -is [System.Collections.IDictionary] -and "$($settings['Leads']['beautifulday']['Token'])".Length -ge 32) {
+    $leadToken = "$($settings['Leads']['beautifulday']['Token'])"
+}
+else {
+    $bytes = New-Object byte[] 48
+    [System.Security.Cryptography.RandomNumberGenerator]::Fill($bytes)
+    $leadToken = ([Convert]::ToBase64String($bytes) -replace '[+/=]', '').Substring(0, 48)
+    $bytes = $null
+    if (-not $settings.ContainsKey('Leads') -or $settings['Leads'] -isnot [System.Collections.IDictionary]) { $settings['Leads'] = @{} }
+    if (-not $settings['Leads'].ContainsKey('beautifulday') -or $settings['Leads']['beautifulday'] -isnot [System.Collections.IDictionary]) { $settings['Leads']['beautifulday'] = @{} }
+    $settings['Leads']['beautifulday']['Token'] = $leadToken
 }
 
 $outDir = Join-Path $root '.local\server'
@@ -81,13 +101,14 @@ if (-not $check.ContainsKey('ConnectionStrings')) { Remove-Item $out -Force; thr
 
 if (-not $Remove) {
     # The matching key for the BeautifulDayRealty admin (Search:SettingsToken), written beside the server file; upload it as that site's appsettings.Local.json content.
-    $bdr = [ordered]@{ Search = [ordered]@{ ApiBaseUrl = 'https://search.beautifuldayrealty.com'; SettingsToken = $settingsToken } }
+    $bdr = [ordered]@{ Search = [ordered]@{ ApiBaseUrl = 'https://search.beautifuldayrealty.com'; SettingsToken = $settingsToken }; Leads = [ordered]@{ IntakeToken = $leadToken } }
     $bdrOut = Join-Path $outDir 'bdr-search-settings.json'
     [System.IO.File]::WriteAllText($bdrOut, ($bdr | ConvertTo-Json -Depth 5), (New-Object System.Text.UTF8Encoding($false)))
     $bdr = $null
-    Write-Host "Wrote $bdrOut (merge its Search section into the Beautiful Day Realty site's appsettings.Local.json)"
+    Write-Host "Wrote $bdrOut (merge its Search and Leads sections into the Beautiful Day Realty site's appsettings.Local.json)"
 }
 $settingsToken = $null
+$leadToken = $null
 
 Write-Host "Wrote $out"
 Write-Host ('Top-level keys: ' + (($check.Keys | Sort-Object) -join ', '))

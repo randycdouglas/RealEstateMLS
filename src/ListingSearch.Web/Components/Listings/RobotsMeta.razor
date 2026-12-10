@@ -1,0 +1,12 @@
+@inject IndexingPolicy Indexing
+@inject IHttpContextAccessor Http
+@* Asks crawlers not to index a page of an indexable site (L16 4.3). Place it inside the page's own HeadContent: only one HeadContent per page is relied on.
+   When the site is not indexable, App.razor already writes "noindex, nofollow" and X-Robots-Tag says the same, so nothing is added here. *@
+@if (NoIndex && Indexing.IsIndexable(Http.HttpContext))
+{
+    <meta name="robots" content="noindex, follow" />
+}
+
+@code {
+    [Parameter] public bool NoIndex { get; set; } = true;
+}

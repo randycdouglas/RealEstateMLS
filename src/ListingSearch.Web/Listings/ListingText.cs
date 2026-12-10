@@ -95,4 +95,8 @@ public static class ListingText
         var lon = longitude.ToString("0.#####", CultureInfo.InvariantCulture);
         return $"https://www.openstreetmap.org/?mlat={lat}&mlon={lon}#map=16/{lat}/{lon}";
     }
+
+    /// <summary>The origin (<c>https://host</c>) of a photo kept on another site, for a preconnect hint; null for a local or non-https address.</summary>
+    public static string? PhotoOrigin(string? url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps && uri.UserInfo.Length == 0 ? "https://" + uri.Authority : null;
 }

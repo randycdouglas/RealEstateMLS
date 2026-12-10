@@ -1,0 +1,12 @@
+@if (Json is not null)
+{
+    @* Structured data: one script element of type application/ld+json, written in the page body (only one HeadContent per page is relied on). The JSON comes from
+       ListingJsonLd, which escapes angle brackets, so no value can close the element. It is a data block, not a script: the Content-Security-Policy does not run it.
+       The only place a script element without a src is written. Origin: BeautifulDayRealty Components/Shared/JsonLd.razor. *@
+    @((MarkupString)("<script type=\"application/ld+json\">" + Json + "</script>"))
+}
+
+@code {
+    /// <summary>One serialized JSON-LD document, or null to render nothing.</summary>
+    [Parameter] public string? Json { get; set; }
+}

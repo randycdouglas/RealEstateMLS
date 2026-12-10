@@ -45,6 +45,15 @@ public static class InternalEndpoints
             return Results.Text(string.Join("\n", lines) + "\n");
         }).DisableAntiforgery();
 
+        // Delivers due listing inquiries to the brokerage's own site (L8). Job token; the background worker does the same every 60 seconds.
+        app.MapPost("/internal/run/leads", async (HttpContext ctx, Leads.LeadDrainer drainer) =>
+        {
+            if (!HasValidToken(ctx)) return Results.NotFound();
+            ctx.Response.Headers.CacheControl = "no-store";
+            var result = await drainer.DrainAsync(50, ctx.RequestAborted);
+            return Results.Text($"sent: {result.Sent}, failed: {result.Failed}, remaining: {result.Remaining}\n");
+        }).DisableAntiforgery();
+
         app.MapGet("/internal/sources/{code}/area", async (HttpContext ctx, string code, IDbContextFactory<SearchDbContext> factory) =>
         {
             if (!HasValidToken(ctx, SettingsTokenKey, JobTokenKey)) return Results.NotFound();

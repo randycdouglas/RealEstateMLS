@@ -4,18 +4,25 @@
 @inject TenantUrls Urls
 @inject ListingDetailService Details
 @inject TenantSources Sources
+@inject ListingSearch.Web.Common.Leads.LeadDelivery LeadDelivery
 
 @if (Accessor.Current?.Tenant is { } tenant)
 {
     @* A listing the tenant may not show answers 404; the status-code pages middleware then renders the branded not-found page. *@
     @if (_listing is { } l)
     {
-        <PageTitle>@TitleText(l) · @tenant.Name</PageTitle>
+        <PageTitle>@PageTitleFor(l, tenant)</PageTitle>
         <HeadContent>
             <link rel="canonical" href="@Urls.CanonicalListing(l.ListingId)" />
             <script type="module" src="@Assets["js/gallery.js"]"></script>
             <meta property="og:type" content="website" />
             <meta property="og:site_name" content="@tenant.Name" />
+            <meta name="description" content="@Description(l)" />
+            @if (l.Photos.Count > 0 && ListingText.PhotoOrigin(l.Photos[0].Url) is { } photoOrigin)
+            {
+                <link rel="preconnect" href="@photoOrigin" />
+            }
+            <meta name="twitter:card" content="summary_large_image" />
             <meta property="og:title" content="@(TitleText(l) + " · " + l.PriceText)" />
             <meta property="og:description" content="@Description(l)" />
             <meta property="og:url" content="@Urls.CanonicalListing(l.ListingId)" />
@@ -34,6 +41,10 @@
                 }
                 <p class="listing__price">@l.PriceText <span class="@(l.Status.Equals("Active", StringComparison.OrdinalIgnoreCase) ? "badge badge--active" : "badge")">@l.Status</span></p>
                 <p class="listing__mls muted">@l.IdLabel @l.ListingId</p>
+                @if (LeadDelivery.IsConfigured(tenant.Key))
+                {
+                    <p class="listing__ask"><a class="button button--secondary" href="#inquiry">Ask about this property</a></p>
+                }
             </header>
 
             <ListingAttribution Model="l.Attribution" />
@@ -67,6 +78,8 @@
                     <p class="listing__remarks">@remarks</p>
                 </section>
             }
+
+            <InquiryForm Listing="l" PageTitleText="@PageTitleFor(l, tenant)" />
 
             @if (l.OpenHouses.Count > 0)
             {
@@ -115,11 +128,24 @@
                     <p class="muted">No map location is available for this listing.</p>
                 }
             </section>
+            <JsonLd Json="@ListingJsonLd.Build(l, Urls.CanonicalListing(l.ListingId), TitleText(l), l.Photos.Count > 0 ? Urls.Absolute(l.Photos[0].Url) : null)" />
         </article>
+    }
+    else if (_gone)
+    {
+        @* A listing the tenant once had and may no longer show: 410, rendered here because the status-code pages middleware does not re-execute a page that has started (L16 4.6). Nothing about the listing is shown. *@
+        <PageTitle>This listing is no longer available · @tenant.Name</PageTitle>
+        <HeadContent><RobotsMeta /></HeadContent>
+        <div class="container not-found">
+            <h1>This listing is no longer available</h1>
+            <p>It may have sold or been taken off the market.</p>
+            <p><a class="button" href="@Urls.Home()">Search homes</a></p>
+        </div>
     }
     else if (_unavailable)
     {
         <PageTitle>Listings temporarily unavailable · @tenant.Name</PageTitle>
+        <HeadContent><RobotsMeta /></HeadContent>
         <div class="container"><DataUnavailableNotice /></div>
     }
 }
@@ -137,7 +163,7 @@ else
     [CascadingParameter] private HttpContext? HttpContext { get; set; }
 
     private ListingDetailModel? _listing;
-    private bool _unavailable;
+    private bool _unavailable, _gone;
     private string _back = "/search";
 
     protected override async Task OnInitializedAsync()
@@ -146,7 +172,10 @@ else
         _unavailable = await Sources.IsUnavailableAsync();
         _listing = await Details.GetAsync(ListingId);
         _back = BackHref();
-        if (_listing is null && !_unavailable && HttpContext is not null) HttpContext.Response.StatusCode = StatusCodes.Status404NotFound;
+        // A listing this tenant once had but may not show now answers 410 (no longer available); anything else 404. The status-code pages middleware renders the branded page.
+        if (_listing is null && !_unavailable && HttpContext is not null && await Details.WasKnownAsync(ListingId)) _gone = true;
+        if (_listing is null && !_unavailable && HttpContext is not null)
+            HttpContext.Response.StatusCode = _gone ? StatusCodes.Status410Gone : StatusCodes.Status404NotFound;
     }
 
     /// <summary>The visitor's own search when they came from one on this site (re-serialized, so nothing foreign can pass through), else the default search.</summary>
@@ -161,6 +190,8 @@ else
         }
         return Urls.Search(new SearchQuery());
     }
+
+    private static string PageTitleFor(ListingDetailModel l, TenantInfo tenant) => TitleText(l) + " · " + l.PriceText + " · " + tenant.Name;
 
     private static string TitleText(ListingDetailModel l) => l.AddressWithheld ? "Address withheld" + (l.City is null ? "" : ", " + l.City) : l.Street is null ? "Listing " + l.ListingId : l.Street + (l.City is null ? "" : ", " + l.City);
 

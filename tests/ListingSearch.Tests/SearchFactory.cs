@@ -19,7 +19,13 @@ public class SearchFactory : WebApplicationFactory<Program>
     {
         // The background sync would race the tests; sync tests drive the service directly.
         ["Sync:BackgroundEnabled"] = "false",
-        ["Internal:JobToken"] = TestToken
+        ["Internal:JobToken"] = TestToken,
+        // Lead delivery and the rate limits would race or trip the tests; the lead tests turn them on themselves.
+        ["Leads:Worker:Enabled"] = "false",
+        ["Leads:RateLimit:Permits"] = "1000",
+        ["RateLimit:SearchPerMinute"] = "100000",
+        ["RateLimit:ListingPerMinute"] = "100000",
+        ["RateLimit:SitemapPerMinute"] = "100000"
     };
 
     /// <summary>A recognisable fake token, 40 characters. Not a credential.</summary>

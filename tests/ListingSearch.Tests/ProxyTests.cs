@@ -88,6 +88,9 @@ public class ProxyTests
 /// <summary>HTTPS redirection, HSTS and the static headers behind the proxy (D1.2).</summary>
 public sealed class ProductionHttpsTests : IDisposable
 {
+    /// <summary>The policy every production response carries with the shipped photo hosts (L16 4.1).</summary>
+    public const string ProductionCsp = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https://cdn.photos.sparkplatform.com https://sparkmark-cdn.flexmls.cloud; font-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'self'; frame-ancestors 'none'; object-src 'none'";
+
     private readonly ProductionSearchFactory _factory = new();
     public void Dispose() => _factory.Dispose();
 
@@ -126,14 +129,14 @@ public sealed class ProductionHttpsTests : IDisposable
     }
 
     [Fact]
-    public async Task Https_responses_carry_hsts_without_subdomains_and_the_three_static_headers()
+    public async Task Https_responses_carry_hsts_without_subdomains_the_static_headers_and_the_csp()
     {
         var response = await _factory.ClientFor().GetAsync("/healthz");
         Assert.Equal("max-age=2592000", string.Join(",", response.Headers.GetValues("Strict-Transport-Security")));
         Assert.Equal("nosniff", response.Headers.GetValues("X-Content-Type-Options").Single());
         Assert.Equal("strict-origin-when-cross-origin", response.Headers.GetValues("Referrer-Policy").Single());
         Assert.Equal("DENY", response.Headers.GetValues("X-Frame-Options").Single());
-        Assert.False(response.Headers.Contains("Content-Security-Policy"));
+        Assert.Equal(ProductionCsp, response.Headers.GetValues("Content-Security-Policy").Single());
     }
 
     [Fact]

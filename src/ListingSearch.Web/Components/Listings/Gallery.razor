@@ -10,7 +10,7 @@ else
             {
                 var photo = Photos[i];
                 <li class="gallery__item">
-                    <img class="gallery__image" src="@photo.Url" alt="@photo.Alt" width="@(photo.Width ?? 800)" height="@(photo.Height ?? 600)" loading="@(i == 0 ? "eager" : "lazy")" />
+                    <img class="gallery__image" src="@photo.Url" alt="@photo.Alt" width="@(photo.Width ?? 800)" height="@(photo.Height ?? 600)" loading="@(i == 0 ? "eager" : "lazy")" fetchpriority="@(i == 0 ? "high" : null)" decoding="@(i == 0 ? null : "async")" />
                 </li>
             }
         </ul>

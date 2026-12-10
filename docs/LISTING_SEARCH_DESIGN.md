@@ -281,7 +281,7 @@ Copy link, email (mailto), and the Web Share API where available. Shared links a
 
 ### 7.6 Inquiry and leads
 
-Forms: "Ask about this property", "Request a tour" (preferred date/time text), and a general contact form on the search home. Protection and outbox flow per architecture section 3. A **`Lead`** row stores `TenantId`, `Kind`, contact fields, message, a snapshot of the listing (`ListingId`, address, price, source code), the originating search URL, `ConsumerId?`, consent text and status. Notification goes to `Tenant.LeadNotifyEmails`. Leads go only to the tenant brokerage whose site was used, never to the listing agent.
+One form on the listing detail page: "Ask about this property", with a choice of question or showing request and an optional preferred day and time. There is no contact form on the search home. The inquiry is saved as a **`Lead`** row (tenant, request, contact fields, message, consent text, a snapshot of the listing: MLS number, address when displayable, price text, status, canonical URL, source code) and delivered with retry to the tenant brokerage's own website, where it appears in that site's inbox (L8 design D-1; wire format `LEAD_INTAKE_CONTRACT.md`). Spam verdicts are saved and delivered flagged. Leads go only to the tenant brokerage whose site was used, never to the listing agent; the form says so and never moves the listing attribution.
 
 ### 7.7 Consumer accounts (optional per tenant, `AccountsEnabled`)
 
@@ -328,9 +328,9 @@ A response is **indexable** only when all of these hold:
 So development, the unlaunched production site, any site showing sample data, the admin host, platform hosts (the `siteasp.net` test address included) and a tenant's secondary domains are never indexable.
 
 - Not indexable: every response (pages, redirects, 404s, static files, `/theme.css`) carries `X-Robots-Tag: noindex, nofollow`; every page has exactly one `<meta name="robots" content="noindex, nofollow">`; `GET /robots.txt` is `User-agent: *` and `Disallow: /`.
-- Indexable: no `X-Robots-Tag`; no robots meta except on pages that ask for it (not-found, error, `/my/*`, thank-you pages, results beyond page 1 of a filtered search as L16 decides); `robots.txt` disallows `/admin`, `/account`, `/internal`, `/api/`, `/my/`. L16 adds the `Sitemap:` line and the sitemap itself, served only when indexable.
+- Indexable: no `X-Robots-Tag`; no robots meta except `noindex, follow` on pages that ask for it: not-found, gone, `/inquiry/sent`, the data-unavailable state and every search page other than the default search narrowed by at most one city and one type (default sort, page 1; `SearchIndexing`); `robots.txt` disallows `/admin`, `/account`, `/internal`, `/api/`, `/my/`, `/inquiry/` and names `Sitemap: {canonical origin}/sitemap.xml`. `/sitemap.xml` (home, search, rentals when present, one search per city, every displayable listing with its modification date, newest 40,000) is served only when indexable.
 - Known trade-off, accepted (same as the brokerage site): with `Disallow: /` a compliant crawler never fetches a page and so never reads its `noindex`; a URL linked from elsewhere can still be listed by address alone. Keeping sample listings from being fetched matters more before launch.
-- A per-tenant approval flag is not needed while there is one tenant. L16 adds `Tenant.IndexingApproved` as a fifth condition before a second real tenant goes live.
+- A per-tenant approval flag is not needed while there is one tenant. `Tenant.IndexingApproved` as a fifth condition is deferred to L10, before a second real tenant goes live (D-7).
 
 ## 9. Branding (slice B1; admin editing in L11)
 
@@ -417,8 +417,8 @@ A companion owner-facing guide (`docs/ATTACH_SEARCH_TO_WEBSITE.md`) is written i
 
 ## 12. Performance and limits
 
-- Search and detail queries are single indexed queries with projection to card/detail DTOs; counts are a second query. Tenant, source and preset lookups are memory-cached for 60 seconds and invalidated on save.
-- Rate limits: search pages 60/min per IP, `/api/pins` 120/min, lead posts 5 per 10 minutes, sign-in link requests 3 per 15 minutes per email and per IP.
+- Search and detail queries are single indexed queries with projection to card/detail DTOs; counts are a second query. In L16 only the city list (60 seconds per tenant) and the sitemap (15 minutes) are cached; tenant and source lookup caching waits for L10 (D-8).
+- Rate limits (per client address; GET only except inquiries): `/search` 60/min, `/listing/*` 120/min, `/sitemap.xml` 10/min, inquiry posts 5 per 10 minutes; `/api/pins` 120/min and sign-in link requests 3 per 15 minutes per email and per IP arrive with their slices.
 - Output caching is not used in v1 (pages vary by tenant, query and cookie). Listing photos are served with long cache headers so Cloudflare carries them.
 
 ## 13. Failure and edge cases (required behaviour)
@@ -427,7 +427,7 @@ A companion owner-facing guide (`docs/ATTACH_SEARCH_TO_WEBSITE.md`) is written i
 - A tenant whose first sync has not finished: search pages show "Listings are being set up." (the same state as a tenant with no sources); this is what a freshly deployed site shows for its first seconds.
 - `?account=` on a custom domain is ignored; a `TenantDomain` row naming a platform host is ignored.
 - Bad `returnUrl` (http, IP, localhost, credentials, not allowlisted): silently no button; never an error page, never a redirect.
-- Listing removed between results and click: 404 page with a link back to the search.
+- Listing removed between results and click: a listing the tenant once had answers 410 "This listing is no longer available" with a link back to the search; an unknown number, or another tenant's, is a 404.
 - Sync failure: old data stays up until `MaxDataAgeHours`, then the unavailable notice.
 - Tenant with no sources: search pages show "Listings are being set up."
 - A consumer cookie from tenant A presented on tenant B: treated as signed out.

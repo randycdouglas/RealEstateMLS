@@ -10,6 +10,7 @@
     <PageTitle>Search homes for sale · @tenant.Name</PageTitle>
     <HeadContent>
         <link rel="canonical" href="@Urls.Canonical("/")" />
+        <meta name="description" content="@DescriptionText(tenant)" />
     </HeadContent>
     <div class="container">
         <h1>Search homes for sale</h1>
@@ -54,6 +55,15 @@ else
     private bool _ready;
     private bool _unavailable;
     private IReadOnlyList<CityCount> _cities = [];
+
+    /// <summary>"Search 1,234 homes for sale in A, B, C and nearby with Brokerage." The three cities with the most homes; shorter when there are fewer.</summary>
+    private string DescriptionText(TenantInfo tenant)
+    {
+        var top = _cities.OrderByDescending(c => c.Count).ThenBy(c => c.City, StringComparer.Ordinal).Take(3).Select(c => c.City).ToList();
+        var total = _cities.Sum(c => c.Count);
+        if (!_ready || top.Count == 0 || total == 0) return $"Search homes for sale with {tenant.Name}.";
+        return $"Search {ListingText.Number(total)} {(total == 1 ? "home" : "homes")} for sale in {string.Join(", ", top)} and nearby with {tenant.Name}.";
+    }
 
     protected override async Task OnInitializedAsync()
     {

@@ -18,7 +18,7 @@ public static class Diagnostics
     public static void MapDiagnostics(this IEndpointRouteBuilder endpoints) =>
         endpoints.MapGet("/internal/diag", async (HttpContext context, IConfiguration config, IHostEnvironment env, TrustedProxies trusted, IndexingPolicy policy,
             TenantResolver resolver, IOptionsMonitor<TenancyOptions> tenancy, IOptionsMonitor<AdminOptions> admin, IDbContextFactory<SearchDbContext> factory,
-            SourceCutover cutover) =>
+            SourceCutover cutover, Leads.LeadDelivery leadDelivery) =>
         {
             if (!InternalEndpoints.HasValidToken(context)) return Results.NotFound();
 
@@ -37,6 +37,7 @@ public static class Diagnostics
 
             var kinds = new List<string>();
             var sources = new List<string>();
+            var leadLines = new List<string>();
             var cutoverText = "unknown";
             int applied = -1, pending = -1;
             TenantContext? tenantContext = null;
@@ -67,6 +68,14 @@ public static class Diagnostics
                             .Select(g => new { Text = string.IsNullOrWhiteSpace(g.Value) ? "(blank)" : g.Value.Trim().ReplaceLineEndings(" "), g.Count })
                             .GroupBy(g => g.Text).Select(g => new { Text = g.Key, Count = g.Sum(x => x.Count) })
                             .OrderByDescending(g => g.Count).ThenBy(g => g.Text, StringComparer.Ordinal).Take(8).Select(g => $"{g.Text} {g.Count}")));
+                }
+
+                foreach (var t in await db.Tenants.AsNoTracking().OrderBy(t => t.Key).Select(t => new { t.Id, t.Key }).ToListAsync(context.RequestAborted))
+                {
+                    var waiting = await db.Leads.AsNoTracking().CountAsync(l => l.TenantId == t.Id && l.DeliveredUtc == null && l.FailedUtc == null, context.RequestAborted);
+                    var gaveUp = await db.Leads.AsNoTracking().CountAsync(l => l.TenantId == t.Id && l.FailedUtc != null, context.RequestAborted);
+                    var delivered = await db.Leads.AsNoTracking().Where(l => l.TenantId == t.Id && l.DeliveredUtc != null).MaxAsync(l => l.DeliveredUtc, context.RequestAborted);
+                    leadLines.Add($"leads {t.Key}: configured {(leadDelivery.IsConfigured(t.Key) ? "yes" : "no")}, waiting {waiting}, gave up {gaveUp}, last delivered {(delivered is { } d ? d.ToString("yyyy-MM-dd HH:mm:ss'Z'") : "never")}");
                 }
             }
             catch (Exception)
@@ -100,6 +109,7 @@ public static class Diagnostics
             };
             lines.Insert(lines.Count, $"cutover: {cutoverText}");
             lines.AddRange(sources);
+            lines.AddRange(leadLines);
 
             context.Response.Headers.CacheControl = "no-store";
             return Results.Text(string.Join('\n', lines) + "\n", "text/plain", Encoding.UTF8);

@@ -28,6 +28,7 @@ public class SearchDbContext(DbContextOptions<SearchDbContext> options) : DbCont
     public DbSet<ListingMedia> ListingMedia => Set<ListingMedia>();
     public DbSet<OpenHouse> OpenHouses => Set<OpenHouse>();
     public DbSet<SyncRun> SyncRuns => Set<SyncRun>();
+    public DbSet<Lead> Leads => Set<Lead>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -180,6 +181,31 @@ public class SearchDbContext(DbContextOptions<SearchDbContext> options) : DbCont
             e.Property(x => x.Outcome).HasMaxLength(16).IsRequired();
             e.Property(x => x.Error).HasMaxLength(1000);
             e.HasIndex(x => new { x.SourceId, x.StartedUtc });
+        });
+
+        b.Entity<Lead>(e =>
+        {
+            e.HasOne(x => x.Tenant).WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Cascade);
+            e.HasQueryFilter(x => Scope.All || x.TenantId == Scope.TenantId);
+            e.HasIndex(x => x.SubmissionId).IsUnique();
+            e.Property(x => x.Status).HasMaxLength(8).IsRequired();
+            e.Property(x => x.SpamReason).HasMaxLength(20).IsRequired();
+            e.Property(x => x.Request).HasMaxLength(12).IsRequired();
+            e.Property(x => x.Name).HasMaxLength(200).IsRequired();
+            e.Property(x => x.Email).HasMaxLength(200).IsRequired();
+            e.Property(x => x.Phone).HasMaxLength(50).IsRequired();
+            e.Property(x => x.PreferredTime).HasMaxLength(200).IsRequired();
+            e.Property(x => x.Message).IsRequired();
+            e.Property(x => x.ConsentText).HasMaxLength(1000).IsRequired();
+            e.Property(x => x.ListingId).HasMaxLength(40).IsRequired();
+            e.Property(x => x.ListingAddress).HasMaxLength(300).IsRequired();
+            e.Property(x => x.ListingPrice).HasMaxLength(40).IsRequired();
+            e.Property(x => x.ListingStatus).HasMaxLength(24).IsRequired();
+            e.Property(x => x.ListingUrl).HasMaxLength(500).IsRequired();
+            e.Property(x => x.SourceCode).HasMaxLength(64).IsRequired();
+            e.Property(x => x.LastError).HasMaxLength(500).IsRequired();
+            e.Property(x => x.RemoteId).HasMaxLength(40).IsRequired();
+            e.HasIndex(x => new { x.DeliveredUtc, x.FailedUtc, x.NextAttemptUtc });
         });
 
         b.Entity<SeedSet>(e =>

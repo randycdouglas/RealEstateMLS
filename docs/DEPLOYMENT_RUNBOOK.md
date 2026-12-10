@@ -117,6 +117,10 @@ Order: site, bindings, DNS and certificate (1.1 to 1.4) → database and server 
 
 **L10-S (feed switch-over).** No migration beyond `20261210031505_ComplianceProfile`: run `scripts\make-schema.ps1`, back up the database, import `.local\schema.sql` in the panel, then `scripts\publish-prod.ps1` (it refuses a stale schema file). After this release the site is unchanged (sample banner; `/internal/diag` shows `cutover: beautifulday -> roam: waiting for token`). To switch: download `appsettings.Local.json`, run `scripts\make-server-settings.ps1`, upload the file it writes, replacing the old one, and run `scripts\watch-cutover.ps1`; within about 15 minutes the real listings replace the sample ones. `.github/workflows/wake.yml` pings `/healthz` every 2 hours so an idle site wakes.
 
+**L8 (listing inquiries).** Migration `Leads` (table `Leads`): run `scripts\make-schema.ps1`, back up the database, import `.local\schema.sql` in the panel, then publish. Release the Beautiful Day Realty site first (its intake is inert until its `Leads:IntakeToken` is set). Then connect the two: download the search site's `appsettings.Local.json`, run `scripts\make-server-settings.ps1` (it keeps the Spark token and the settings key, makes `Leads:beautifulday:Token` once, and writes `.local\server\appsettings.Local.json` and `.local\server\bdr-search-settings.json`), upload the first to the search site; merge the `Leads` section of the second into the brokerage site's `appsettings.Local.json` and upload it. Nothing is printed. Check both `/internal/diag` pages: the search site shows `leads beautifulday: configured yes, waiting 0, gave up 0, last delivered never`, the brokerage site shows `lead intake: configured`. Send a test inquiry from a listing page and see it in the brokerage inbox. A lead that cannot be delivered stays in the table and shows as `waiting` or `gave up` in diag; `POST /internal/run/leads` (job token) tries again now.
+
+**L16 (hardening and SEO).** No migration. New keys, all optional: `Security:CspMode` (`enforce` by default; `report` while checking a page, `off` only as a last resort), `Security:HstsDays` (30 by default; 365 at launch), `RateLimit:SearchPerMinute`, `RateLimit:ListingPerMinute`, `RateLimit:SitemapPerMinute`. After the release open a listing page with the browser console: no Content-Security-Policy messages, the gallery works, photos show. If something is blocked, set `Security:CspMode` to `report` in the server file, tell the architect, and fix the policy. `Sources:{code}:MediaHosts` must be bare lower-case host names or the site refuses to start.
+
 ## 3. Smoke test after deploy
 
 PowerShell, `curl.exe` (`-I` shows headers only; nothing follows redirects). Expected output is noted on each line; `/internal/diag` is described below.
@@ -125,6 +129,8 @@ PowerShell, `curl.exe` (`-I` shows headers only; nothing follows redirects). Exp
 curl.exe -sI https://search.beautifuldayrealty.com/                 # 200, X-Robots-Tag: noindex, nofollow, Strict-Transport-Security
 curl.exe -s  https://search.beautifuldayrealty.com/healthz          # Healthy
 curl.exe -s  https://search.beautifuldayrealty.com/robots.txt       # User-agent: * / Disallow: /
+curl.exe -sI https://search.beautifuldayrealty.com/sitemap.xml      # 404 until launch
+curl.exe -sI https://search.beautifuldayrealty.com/search           # Content-Security-Policy present (L16)
 curl.exe -sI http://search.beautifuldayrealty.com/search            # redirect to https, same path
 curl.exe -sI https://search.beautifuldayrealty.com/admin            # 404
 curl.exe -sI https://search-admin.beautifuldayrealty.com/           # 404 before L10 (skip in path mode)
@@ -150,7 +156,13 @@ curl.exe -s -H "X-Internal-Token: <Internal:JobToken>" https://search.beautifuld
 
 ## 5. Launch (later; not part of the first deploy)
 
-Launch needs all of: real listings (L17 live and the tenant switched from `sample-houma` to `roam`), ROAM's display rules entered in the compliance profile (L5) and, if ROAM requires it, their approval of the site; the brokerage's confirmed contact and licence details entered as tenant data; lead forms tested (L8); hardening done (L16); and the owner's explicit approval, recorded by the commit that sets `"Indexing": { "LaunchApproved": true }` in `appsettings.Production.json`. Then check on `search`: no `X-Robots-Tag`, no `noindex` meta on `/search`, `robots.txt` no longer `Disallow: /`; and on the admin host and `siteasp.net`: still blocked. **(L16 fills in the full checklist.)**
+Launch needs all of: real listings (L17 live and the tenant switched from `sample-houma` to `roam`), ROAM's display rules entered in the compliance profile (L5) and, if ROAM requires it, their approval of the site; the brokerage's confirmed contact and licence details entered as tenant data; lead forms tested (L8); hardening done (L16); and the owner's explicit approval, recorded by the commit that sets `"Indexing": { "LaunchApproved": true }` in `appsettings.Production.json`. Then check on `search`: no `X-Robots-Tag`, no `noindex` meta on `/search`, `robots.txt` no longer `Disallow: /`; and on the admin host and `siteasp.net`: still blocked.
+
+Launch checklist (L16): `/internal/diag` shows source `roam` with about 2,300 listings, a last success under 12 hours old and no error; a listing page shows the listing attribution; the ROAM notice is sent and the agreement signed; the end-to-end inquiry test (L8) and the CSP console check passed; the `Content-Security-Policy` header is present; no sample banner.
+
+Launch commit: `Indexing:LaunchApproved: true` and `Security:HstsDays: 365` in `appsettings.Production.json`; test; publish; then verify the headers, `robots.txt` (with its `Sitemap:` line), `sitemap.xml`, a 404 page, that a filtered search says `noindex, follow`, and diag; the admin host and the `siteasp.net` address must still be blocked. Submit the sitemap in Google Search Console and Bing Webmaster Tools.
+
+Emergency close: set `Indexing:LaunchApproved` to `false` in the server's `appsettings.Local.json`.
 
 ## Appendix: this deployment's identifiers (no secrets)
 

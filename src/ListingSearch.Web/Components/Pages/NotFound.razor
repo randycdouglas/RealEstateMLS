@@ -1,18 +1,37 @@
 @page "/not-found"
+@using Microsoft.AspNetCore.Diagnostics
 @inject TenantUrls Urls
 
-<PageTitle>Page not found</PageTitle>
-<div class="container not-found">
-    <h1>Page not found</h1>
-    <p>We could not find that page.</p>
-    <p><a class="button" href="@Urls.Home()">Search homes</a></p>
-</div>
+<HeadContent><RobotsMeta /></HeadContent>
+@if (_original == StatusCodes.Status400BadRequest)
+{
+    @* A failed antiforgery check on an inquiry post answers 400; the status page re-executes here. *@
+    <PageTitle>That form could not be sent</PageTitle>
+    <div class="container not-found">
+        <h1>That form could not be sent</h1>
+        <p>That form could not be sent. Go back, reload the page and try again.</p>
+        <p><a class="button" href="@Urls.Home()">Search homes</a></p>
+    </div>
+}
+else
+{
+    <PageTitle>Page not found</PageTitle>
+    <div class="container not-found">
+        <h1>Page not found</h1>
+        <p>We could not find that page.</p>
+        <p><a class="button" href="@Urls.Home()">Search homes</a></p>
+    </div>
+}
 
 @code {
     [CascadingParameter] private HttpContext? HttpContext { get; set; }
 
+    private int _original = StatusCodes.Status404NotFound;
+
     protected override void OnInitialized()
     {
-        if (HttpContext is not null) HttpContext.Response.StatusCode = StatusCodes.Status404NotFound;
+        // The status the first request answered, kept when the page is shown by re-execution; a direct visit to /not-found is a 404.
+        if (HttpContext?.Features.Get<IStatusCodeReExecuteFeature>() is { } feature && feature.OriginalStatusCode == 400) _original = feature.OriginalStatusCode;
+        if (HttpContext is not null) HttpContext.Response.StatusCode = _original;
     }
 }

@@ -1,0 +1,43 @@
+@page "/inquiry/sent"
+@inject TenantAccessor Accessor
+@inject TenantUrls Urls
+@inject ListingDetailService Details
+
+@if (Accessor.Current?.Tenant is { } tenant)
+{
+    <PageTitle>Thank you · @tenant.Name</PageTitle>
+    <HeadContent>
+        <RobotsMeta />
+    </HeadContent>
+    <div class="container inquiry-sent">
+        <h1>Thank you</h1>
+        <p>@tenant.Name has your request and will be in touch.</p>
+        <p>
+            @if (_listingHref is not null)
+            {
+                <a class="button button--secondary" href="@_listingHref">Back to the listing</a>
+            }
+            <a class="button" href="@Urls.Home()">Search homes</a>
+        </p>
+    </div>
+}
+else
+{
+    <div class="container">
+        <h1>Listing search</h1>
+        <p>This is the platform address. Open a brokerage's search site from that brokerage's own link.</p>
+    </div>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "listing")] public string? ListingId { get; set; }
+
+    private string? _listingHref;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Accessor.Current?.Tenant is null || string.IsNullOrWhiteSpace(ListingId)) return;
+        // The link back appears only for a listing this site may show; the page never echoes the id otherwise.
+        if (await Details.GetAsync(ListingId) is { } listing) _listingHref = Urls.Listing(listing.ListingId, listing.Slug);
+    }
+}

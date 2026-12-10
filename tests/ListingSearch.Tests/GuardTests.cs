@@ -18,7 +18,8 @@ public class GuardTests
     [Fact]
     public void Razor_files_have_no_blazor_script_style_or_inline_script()
     {
-        var inlineScript = new Regex(@"<script(?![^>]*\ssrc\s*=)", RegexOptions.IgnoreCase);
+        // A script element needs a src, except the JSON-LD data block (type application/ld+json), which no script engine runs.
+        var inlineScript = new Regex(@"<script(?![^>]*(\ssrc\s*=|application/ld\+json))", RegexOptions.IgnoreCase);
         foreach (var file in SourceFiles("*.razor"))
         {
             var text = File.ReadAllText(file);
@@ -96,7 +97,7 @@ public class GuardTests
         var text = File.ReadAllText(Path.Combine(RepoRoot.Path, ".github", "workflows", "wake.yml"));
         Assert.DoesNotContain("secrets.", text, StringComparison.OrdinalIgnoreCase);
         var hosts = Regex.Matches(text, @"https?://([^/\s]+)").Select(m => m.Groups[1].Value).Distinct().ToList();
-        Assert.Equal(["site116128.siteasp.net"], hosts);
+        Assert.Equal(["search.beautifuldayrealty.com"], hosts);
         Assert.Contains("permissions: {}", text);
     }
 
@@ -117,5 +118,20 @@ public class GuardTests
         var diag = File.ReadAllText(Path.Combine(RepoRoot.Path, "src", "ListingSearch.Web", "Common", "Diagnostics.cs"));
         Assert.Contains("(change pending)", diag);
         Assert.Contains("everywhere", diag);
+    }
+
+    [Fact]
+    public void No_tracked_settings_file_holds_a_lead_intake_token()
+    {
+        var token = new Regex("\"Token\"\\s*:\\s*\"[^\"]+\"", RegexOptions.IgnoreCase);
+        foreach (var file in SourceFiles("appsettings*.json"))
+            Assert.False(token.IsMatch(File.ReadAllText(file)), $"{file}: non-empty Leads token");
+    }
+
+    [Fact]
+    public void No_source_file_ignores_the_tenant_query_filters()
+    {
+        foreach (var file in SourceFiles("*.cs").Concat(SourceFiles("*.razor")))
+            Assert.DoesNotContain("IgnoreQueryFilters(", File.ReadAllText(file));
     }
 }

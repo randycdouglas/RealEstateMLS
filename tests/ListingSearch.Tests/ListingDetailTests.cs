@@ -36,7 +36,7 @@ public class ListingDetailTests : IClassFixture<SearchDataFactory>
         Assert.Equal("MLS # FX-007", doc.QuerySelector(".listing__mls")!.TextContent);
         var facts = doc.QuerySelectorAll(".key-facts__item").Select(li => li.TextContent.Trim()).ToList();
         Assert.Equal(["3 bedrooms", "2 bathrooms", "1,560 sq ft", "0.26 acres", "1966 built"], facts);
-        Assert.Equal("106 Oak St, Houma · Searcher Realty", doc.QuerySelector("title")!.TextContent);
+        Assert.Equal("106 Oak St, Houma · $106,000 · Searcher Realty", doc.QuerySelector("title")!.TextContent);
     }
 
     [Fact]
@@ -61,7 +61,7 @@ public class ListingDetailTests : IClassFixture<SearchDataFactory>
         Assert.All(images, i => Assert.NotNull(i.GetAttribute("width")));
         Assert.Equal("eager", images[0].GetAttribute("loading"));
         Assert.Empty(doc.QuerySelectorAll("[hidden]"));
-        var scripts = doc.QuerySelectorAll("script").ToList();
+        var scripts = doc.QuerySelectorAll("script[src]").ToList();   // the JSON-LD data block has no src (L16)
         var module = Assert.Single(scripts);
         Assert.Equal("module", module.GetAttribute("type"));
         Assert.Contains("js/gallery", module.GetAttribute("src"));
@@ -155,8 +155,9 @@ public class ListingDetailTests : IClassFixture<SearchDataFactory>
     public async Task A_listing_the_tenant_may_not_show_is_the_branded_404_with_a_link_to_search(string id, string why)
     {
         var (status, doc) = await Fetch("/listing/" + id + "/anything");
-        Assert.True(status == HttpStatusCode.NotFound, why + " got " + status);
-        Assert.Contains("not found", doc.QuerySelector("h1")!.TextContent, StringComparison.OrdinalIgnoreCase);
+        var expected = id is "NO-SUCH-LISTING" or "OTHER-1" ? HttpStatusCode.NotFound : HttpStatusCode.Gone;   // a listing the tenant once had answers 410 (L16 4.6)
+        Assert.True(status == expected, why + " got " + status);
+        Assert.Contains(expected == HttpStatusCode.Gone ? "no longer available" : "not found", doc.QuerySelector("h1")!.TextContent, StringComparison.OrdinalIgnoreCase);
         Assert.Equal("/", doc.QuerySelector("main a.button")!.GetAttribute("href"));
         Assert.Equal("Search homes", doc.QuerySelector("main a.button")!.TextContent);
         Assert.NotNull(doc.QuerySelector(".site-header"));
@@ -278,7 +279,7 @@ public class ListingDetailTests : IClassFixture<SearchDataFactory>
         var response = await _client.GetAsync("/listing/FX-007");
         var html = await response.Content.ReadAsStringAsync();
         var doc = Parse(html);
-        Assert.All(doc.QuerySelectorAll("script"), s => Assert.NotNull(s.GetAttribute("src")));
+        Assert.All(doc.QuerySelectorAll("script"), s => Assert.True(s.GetAttribute("src") is not null || s.GetAttribute("type") == "application/ld+json"));
         Assert.Empty(doc.QuerySelectorAll("style, [style], [onclick], [onload]"));
     }
 }

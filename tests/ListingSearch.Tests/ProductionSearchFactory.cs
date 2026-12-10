@@ -99,6 +99,11 @@ public sealed class ProductionSearchFactory : WebApplicationFactory<Program>
                 // The background sync would race the tests; sync tests drive the endpoint.
                 ["Sync:BackgroundEnabled"] = "false",
                 ["Internal:JobToken"] = SearchFactory.TestToken,
+                ["Leads:Worker:Enabled"] = "false",
+                ["Leads:RateLimit:Permits"] = "1000",
+                ["RateLimit:SearchPerMinute"] = "100000",
+                ["RateLimit:ListingPerMinute"] = "100000",
+                ["RateLimit:SitemapPerMinute"] = "100000",
                 ["ConnectionStrings:Default"] = ConnectionString + ";Connect Timeout=5",
                 ["DataProtection:KeyPath"] = KeyPath,
                 ["Media:Path"] = MediaPath

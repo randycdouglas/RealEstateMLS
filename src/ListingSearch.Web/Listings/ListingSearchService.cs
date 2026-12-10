@@ -2,6 +2,7 @@ using ListingSearch.Web.Tenancy;
 using ListingSearch.Contract;
 using ListingSearch.Web.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace ListingSearch.Web.Listings;
 
@@ -28,7 +29,7 @@ public sealed record CityCount(string City, int Count);
 /// Search over the current tenant's sources (LS 6): one query, source filter then compliance filter then the visitor's filters, sort, page.
 /// Only the core filters of slice L3 are applied (q, city, zip, price, beds, baths, type, status); the other contract parameters are parsed but not yet used.
 /// </summary>
-public sealed class ListingSearchService(IDbContextFactory<SearchDbContext> factory, TenantSources sources, TenantAccessor accessor)
+public sealed class ListingSearchService(IDbContextFactory<SearchDbContext> factory, TenantSources sources, TenantAccessor accessor, Microsoft.Extensions.Caching.Memory.IMemoryCache cache)
 {
     /// <summary>Contract status words to the RESO <c>StandardStatus</c> values they select.</summary>
     private static readonly Dictionary<string, string> StatusNames = new()
@@ -73,8 +74,19 @@ public sealed class ListingSearchService(IDbContextFactory<SearchDbContext> fact
     private static AttributionModel AttributionFor(SourceView? s, string? office, string? agent, string? phone, string? agentPhone, string? email) =>
         s is null ? AttributionModel.None : AttributionModel.For(s.AttributionOnResults, office, agent, phone, agentPhone, email, s.ShowSource ? s.MlsName : null);
 
-    /// <summary>The cities with displayable listings, for the home page's links and the city filter.</summary>
+    /// <summary>The cities with displayable listings, for the home page's links and the city filter. Kept for 60 seconds per tenant (L16 4.4).</summary>
     public async Task<IReadOnlyList<CityCount>> CitiesAsync(CancellationToken ct = default)
+    {
+        if (accessor.Current?.Tenant is not { } tenant) return [];
+        var key = "cities:" + tenant.Id;
+        if (cache.TryGetValue(key, out IReadOnlyList<CityCount>? known) && known is not null) return known;
+        var cities = await LoadCitiesAsync(ct);
+        // An empty answer (not ready yet) is not kept, so the first sync shows up at once.
+        if (cities.Count > 0) cache.Set(key, cities, TimeSpan.FromSeconds(60));
+        return cities;
+    }
+
+    private async Task<IReadOnlyList<CityCount>> LoadCitiesAsync(CancellationToken ct)
     {
         var tenantSources = await sources.GetDisplayableAsync(ct);
         if (!await sources.IsReadyAsync(ct)) return [];
