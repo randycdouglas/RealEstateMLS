@@ -53,7 +53,7 @@ public class LayoutTests(SearchFactory factory) : IClassFixture<SearchFactory>
     public async Task The_parent_site_link_is_shown_for_the_first_tenant_and_not_for_demo()
     {
         var link = (await Page()).QuerySelector(".site-header .site-nav__link--parent");
-        Assert.Equal("Beautiful Day Realty", link!.TextContent);
+        Assert.Equal("Beautiful Day Realty Home", link!.TextContent);
         Assert.Equal("https://www.beautifuldayrealty.com", link.GetAttribute("href"));
         Assert.Null((await Page("/?account=demo")).QuerySelector(".site-nav__link--parent"));
     }

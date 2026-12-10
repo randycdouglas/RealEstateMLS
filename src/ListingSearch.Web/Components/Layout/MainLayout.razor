@@ -14,6 +14,7 @@
             <nav class="site-nav" aria-label="Primary">
                 <ul class="site-nav__list">
                     <li><a class="site-nav__link" href="@Urls.Home()">Search</a></li>
+                    <li><a class="site-nav__link" href="@Urls.Search(new SearchQuery { Type = ["rental"] })">Rentals</a></li>
                     @if (ParentSite(tenant) is { } parent)
                     {
                         <li><a class="site-nav__link site-nav__link--parent" href="@parent.Url">@parent.Label</a></li>
@@ -90,7 +91,7 @@ else
     private static (string Url, string Label)? ParentSite(TenantInfo t)
     {
         if (!Uri.TryCreate(t.ParentSiteUrl, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps) return null;
-        return (t.ParentSiteUrl!.Trim(), string.IsNullOrWhiteSpace(t.ParentSiteName) ? uri.Host : t.ParentSiteName);
+        return (t.ParentSiteUrl!.Trim(), string.IsNullOrWhiteSpace(t.ParentSiteName) ? uri.Host : t.ParentSiteName.Trim() + " Home");
     }
 
     private static bool HasAddress(TenantInfo t) => !string.IsNullOrWhiteSpace(t.Street) || !string.IsNullOrWhiteSpace(CityLine(t));

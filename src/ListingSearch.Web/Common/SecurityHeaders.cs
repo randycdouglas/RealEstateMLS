@@ -31,7 +31,7 @@ public static partial class ContentSecurityPolicy
             && (!string.IsNullOrWhiteSpace(source["BaseUrl"]) || !string.IsNullOrWhiteSpace(source["Vendor"])));
         var images = "'self'" + (anyHttps ? " https:" : string.Concat(hosts.Select(h => " https://" + h)));
         var connect = "'self'" + (development ? " ws: wss:" : "");
-        return $"default-src 'self'; script-src 'self'; style-src 'self'; img-src {images}; font-src 'self'; connect-src {connect}; form-action 'self'; base-uri 'self'; frame-ancestors 'none'; object-src 'none'";
+        return $"default-src 'self'; script-src 'self'; style-src 'self'; img-src {images}; font-src 'self'; connect-src {connect}; frame-src https://www.openstreetmap.org; form-action 'self'; base-uri 'self'; frame-ancestors 'none'; object-src 'none'";
     }
 }
 

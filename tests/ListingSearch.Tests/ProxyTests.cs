@@ -89,7 +89,7 @@ public class ProxyTests
 public sealed class ProductionHttpsTests : IDisposable
 {
     /// <summary>The policy every production response carries with the shipped photo hosts (L16 4.1).</summary>
-    public const string ProductionCsp = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https://cdn.photos.sparkplatform.com https://sparkmark-cdn.flexmls.cloud; font-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'self'; frame-ancestors 'none'; object-src 'none'";
+    public const string ProductionCsp = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https://cdn.photos.sparkplatform.com https://sparkmark-cdn.flexmls.cloud; font-src 'self'; connect-src 'self'; frame-src https://www.openstreetmap.org; form-action 'self'; base-uri 'self'; frame-ancestors 'none'; object-src 'none'";
 
     private readonly ProductionSearchFactory _factory = new();
     public void Dispose() => _factory.Dispose();

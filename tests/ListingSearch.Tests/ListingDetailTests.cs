@@ -1,5 +1,6 @@
 using System.Net;
 using AngleSharp.Html.Parser;
+using ListingSearch.Web.Listings;
 
 namespace ListingSearch.Tests;
 
@@ -123,9 +124,16 @@ public class ListingDetailTests : IClassFixture<SearchDataFactory>
     public async Task The_map_link_points_at_openstreetmap_with_coordinates()
     {
         var (_, doc) = await Fetch("/listing/FX-007");
-        var link = doc.QuerySelectorAll("a").Single(a => a.TextContent == "View on map");
+        var link = doc.QuerySelectorAll("a").Single(a => a.TextContent.StartsWith("View on map"));
+        Assert.Equal("View on map (opens in a new tab)", link.TextContent);
         Assert.Equal("https://www.openstreetmap.org/?mlat=29.6&mlon=-90.7#map=16/29.6/-90.7", link.GetAttribute("href"));
         Assert.Equal("noopener noreferrer", link.GetAttribute("rel"));
+        Assert.Equal("_blank", link.GetAttribute("target"));
+        var frame = doc.QuerySelectorAll("iframe").Single();
+        Assert.Equal(ListingText.MapEmbedUrl(29.6, -90.7), frame.GetAttribute("src"));
+        Assert.Equal("Map of the property location", frame.GetAttribute("title"));
+        Assert.Equal("lazy", frame.GetAttribute("loading"));
+        Assert.Contains(doc.QuerySelectorAll("a"), a => a.GetAttribute("href") == "https://www.openstreetmap.org/copyright");
     }
 
     [Fact]
@@ -141,6 +149,7 @@ public class ListingDetailTests : IClassFixture<SearchDataFactory>
         Assert.DoesNotContain("openstreetmap", html);
         Assert.DoesNotContain("29.6", html);
         Assert.DoesNotContain("View on map", html);
+        Assert.Empty(doc.QuerySelectorAll("iframe"));
         Assert.Contains("withheld at the seller's request", doc.Body!.TextContent);
         Assert.Equal("https://search.test/listing/FX-WITHHELD", doc.QuerySelector("link[rel=canonical]")!.GetAttribute("href"));
         Assert.StartsWith("Address withheld, Houma", doc.QuerySelector("title")!.TextContent);

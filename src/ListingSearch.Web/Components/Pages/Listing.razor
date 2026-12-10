@@ -121,7 +121,9 @@
                 }
                 else if (l.Latitude is { } lat && l.Longitude is { } lon)
                 {
-                    <p><a class="button button--secondary" href="@ListingText.MapLink(lat, lon)" rel="noopener noreferrer">View on map</a></p>
+                    <p><a class="button button--secondary" href="@ListingText.MapLink(lat, lon)" target="_blank" rel="noopener noreferrer">View on map<span class="visually-hidden"> (opens in a new tab)</span></a></p>
+                    <iframe class="map-embed" src="@ListingText.MapEmbedUrl(lat, lon)" title="Map of the property location" loading="lazy"></iframe>
+                    <p class="muted map-credit"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors<span class="visually-hidden"> (opens in a new tab)</span></a></p>
                 }
                 else
                 {

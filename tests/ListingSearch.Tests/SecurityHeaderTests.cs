@@ -18,7 +18,7 @@ public class ContentSecurityPolicyTests
     {
         var csp = ContentSecurityPolicy.Build(Config(("Sources:a:MediaHosts:0", "b.example.com"), ("Sources:a:MediaHosts:1", "a.example.com"), ("Sources:b:MediaHosts:0", "a.example.com")), false);
         Assert.Equal("'self' https://a.example.com https://b.example.com", Img(csp));
-        Assert.Equal("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https://a.example.com https://b.example.com; font-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'self'; frame-ancestors 'none'; object-src 'none'", csp);
+        Assert.Equal("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https://a.example.com https://b.example.com; font-src 'self'; connect-src 'self'; frame-src https://www.openstreetmap.org; form-action 'self'; base-uri 'self'; frame-ancestors 'none'; object-src 'none'", csp);
     }
 
     [Fact]
@@ -192,6 +192,12 @@ public class CspPageTests : IClassFixture<SearchDataFactory>
             Assert.Null(element.GetAttribute("style"));
             Assert.DoesNotContain(element.Attributes, a => a.Name.StartsWith("on", StringComparison.OrdinalIgnoreCase));
         }
-        Assert.Empty(doc.QuerySelectorAll("iframe, object, embed, form[action^='http']"));
+        var allowedFrames = csp.Split("; ").Single(p => p.StartsWith("frame-src ")).Split(' ').Skip(1).ToList();
+        foreach (var frame in doc.QuerySelectorAll("iframe"))
+        {
+            var src = frame.GetAttribute("src");
+            Assert.True(src is not null && allowedFrames.Contains("https://" + new Uri(src).Host), $"{path}: iframe {src}");
+        }
+        Assert.Empty(doc.QuerySelectorAll("object, embed, form[action^='http']"));
     }
 }

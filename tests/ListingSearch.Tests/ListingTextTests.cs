@@ -28,4 +28,23 @@ public class ListingTextTests
     {
         Assert.Equal(expected, ListingText.DisplayPrice((decimal)price, rental, type, frequency));
     }
+
+    [Fact]
+    public void Map_embed_url_has_a_box_and_marker_with_points_for_decimals()
+    {
+        Assert.Equal("https://www.openstreetmap.org/export/embed.html?bbox=-90.73,29.574,-90.71,29.586&layer=mapnik&marker=29.58,-90.72", ListingText.MapEmbedUrl(29.58, -90.72));
+    }
+
+    [Fact]
+    public void Map_embed_url_ignores_the_server_culture()
+    {
+        var old = System.Globalization.CultureInfo.CurrentCulture;
+        try
+        {
+            System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo("fr-FR");
+            Assert.Contains("marker=29.5,-90.5", ListingText.MapEmbedUrl(29.5, -90.5));
+            Assert.Contains("bbox=-90.51,29.494,-90.49,29.506&", ListingText.MapEmbedUrl(29.5, -90.5));
+        }
+        finally { System.Globalization.CultureInfo.CurrentCulture = old; }
+    }
 }

@@ -96,6 +96,14 @@ public static class ListingText
         return $"https://www.openstreetmap.org/?mlat={lat}&mlon={lon}#map=16/{lat}/{lon}";
     }
 
+    /// <summary>The OpenStreetMap embed address for a point: a small box around it with a marker; coordinates use a point whatever the server's culture.</summary>
+    public static string MapEmbedUrl(double latitude, double longitude)
+    {
+        static string F(double v) => v.ToString("0.#####", CultureInfo.InvariantCulture);
+        var bbox = $"{F(longitude - 0.01)},{F(latitude - 0.006)},{F(longitude + 0.01)},{F(latitude + 0.006)}";
+        return $"https://www.openstreetmap.org/export/embed.html?bbox={bbox}&layer=mapnik&marker={F(latitude)},{F(longitude)}";
+    }
+
     /// <summary>The origin (<c>https://host</c>) of a photo kept on another site, for a preconnect hint; null for a local or non-https address.</summary>
     public static string? PhotoOrigin(string? url) =>
         Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps && uri.UserInfo.Length == 0 ? "https://" + uri.Authority : null;

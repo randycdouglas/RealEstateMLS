@@ -81,6 +81,10 @@ img { max-width: 100%; height: auto; display: block; }
 .site-footer { padding-block: 2.5rem; background: var(--footer-bg); color: var(--on-footer); border-top: 1px solid color-mix(in srgb, var(--on-footer) 25%, var(--footer-bg)); }
 .site-footer a { color: var(--on-footer); }
 .site-footer .brand-logo { margin-bottom: var(--space-6); }
+/* The logo file has about 15% empty space on its left; pull the footer copy left so it lines up with the text. */
+.site-footer .brand-logo { margin-left: -21px; }
+@media (min-width: 48rem) { .site-footer .brand-logo { margin-left: -26px; } }
+@media (max-width: 22.4375rem) { .site-footer .brand-logo { margin-left: -18px; } }
 .site-footer__name { margin-bottom: var(--space-3); font: 600 var(--text-xl)/1.2 var(--font-heading); }
 .site-footer__address { font-style: normal; margin-bottom: var(--space-3); }
 .nap__line { display: block; }
@@ -174,6 +178,8 @@ textarea { min-height: 8rem; }
 .listing__mls { margin: 0; font-size: var(--text-sm); }
 .listing__section { margin-top: var(--space-12); }
 .listing__section h2 { font-size: var(--text-h3); }
+.map-embed { display: block; width: 100%; height: 360px; border: 0; }
+.map-credit { font-size: var(--text-small, 0.875rem); }
 .listing__remarks { max-width: var(--reading); white-space: pre-line; }
 .key-facts { list-style: none; margin: var(--space-6) 0; padding: var(--space-4) var(--space-6); display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-8); background: var(--surface-alt); border-radius: var(--radius-md); }
 .key-facts__value { font: 600 var(--text-lg)/1.2 var(--font-heading); color: var(--heading); }
