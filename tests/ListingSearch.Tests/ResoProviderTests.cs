@@ -187,8 +187,8 @@ public class ResoProviderTests
     public async Task Open_houses_map_exact_and_local_times_to_UTC()
     {
         var rows = await All(Provider().FetchUpcomingOpenHousesAsync(Source(), default));
-        Assert.Contains("$filter=OpenHouseDate ge 2026-07-10", _handler.Requests[0].Query);
-        Assert.Contains("$select=OpenHouseKey,ListingKey,OpenHouseDate,OpenHouseStartTime,OpenHouseEndTime,OpenHouseRemarks", _handler.Requests[0].Query);
+        Assert.Contains("$filter=OpenHouseStartTime ge 2026-07-10T00:00:00Z", _handler.Requests[0].Query);
+        Assert.Contains("$select=OpenHouseKey,ListingKey,OpenHouseStartTime,OpenHouseEndTime,OpenHouseRemarks", _handler.Requests[0].Query);
         Assert.Equal(["EXOH0000001", "EXOH0000002", "EXOH0000003"], rows.Select(r => r.OpenHouseKey).ToList());
         Assert.Equal(new DateTime(2026, 12, 12, 17, 0, 0, DateTimeKind.Utc), rows[0].StartUtc);   // 11:00 at -06:00
         Assert.Equal(new DateTime(2026, 7, 18, 19, 0, 0, DateTimeKind.Utc), rows[1].StartUtc);    // 14:00 local, Central daylight time

@@ -76,7 +76,7 @@ public sealed class ResoWebApiProvider(
         var zone = ResoValues.Zone(feed.Profile.LocalTimeZoneId);
         var now = time.GetUtcNow().UtcDateTime;
         // The feed's OpenHouseDate is a local calendar date.
-        var today = TimeZoneInfo.ConvertTimeFromUtc(now, zone).Date;
+        var today = now.Date; // Spark has no OpenHouseDate; filter on start time from midnight UTC, drop ended ones below.
         string? url = ResoRequests.UpcomingOpenHouses(feed.Profile, feed.BaseUrl, today);
         while (url is not null)
         {

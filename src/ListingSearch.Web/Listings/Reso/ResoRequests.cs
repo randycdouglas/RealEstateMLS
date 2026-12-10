@@ -16,10 +16,10 @@ public static class ResoRequests
     [
         "ListingKey", "ListingId", "StandardStatus", "MlsStatus", "PropertyType", "PropertySubType",
         "ListPrice", "OriginalListPrice", "ClosePrice", "CloseDate", "OnMarketDate", "ModificationTimestamp",
-        "StreetNumber", "StreetName", "UnitNumber", "UnparsedAddress", "City", "StateOrProvince", "PostalCode", "CountyOrParish", "SubdivisionName",
+        "StreetNumber", "StreetName", "UnparsedAddress", "City", "StateOrProvince", "PostalCode", "CountyOrParish", "SubdivisionName",
         "Latitude", "Longitude",
         "BedroomsTotal", "BathroomsFull", "BathroomsHalf", "BathroomsTotalDecimal", "LivingArea", "LotSizeAcres", "YearBuilt", "StoriesTotal", "GarageSpaces",
-        "WaterfrontYN", "PoolPrivateYN", "NewConstructionYN",
+        "WaterfrontYN", "PoolPrivateYN",
         "PublicRemarks", "Directions",
         "ListOfficeName", "ListOfficeMlsId", "ListOfficePhone", "ListAgentFullName", "ListAgentMlsId", "ListAgentEmail", "ListAgentPreferredPhone", "CoListOfficeName", "CoListAgentFullName", "BuyerOfficeName",
         "VirtualTourURLUnbranded", "InternetEntireListingDisplayYN", "InternetAddressDisplayYN",
@@ -86,11 +86,11 @@ public static class ResoRequests
         return Join(baseUrl, "Property", query);
     }
 
-    /// <summary>Upcoming open houses: <c>OpenHouse?$filter=OpenHouseDate ge {today}&amp;$select=...&amp;$top=200</c>.</summary>
+    /// <summary>Upcoming open houses: <c>OpenHouse?$filter=OpenHouseStartTime ge {nowUtc}&amp;$select=...&amp;$top=200</c>.</summary>
     public static string UpcomingOpenHouses(ResoVendorProfile profile, string baseUrl, DateTime todayUtc, IEnumerable<string>? fields = null) =>
         Join(baseUrl, "OpenHouse",
         [
-            ("$filter", "OpenHouseDate ge " + todayUtc.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)),
+            ("$filter", "OpenHouseStartTime ge " + todayUtc.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture)),
             ("$select", fields is null ? profile.OpenHouseSelect : Select(fields)),
             ("$top", profile.OpenHousePageSize.ToString(CultureInfo.InvariantCulture))
         ]);

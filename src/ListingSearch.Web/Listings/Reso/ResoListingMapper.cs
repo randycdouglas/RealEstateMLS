@@ -90,7 +90,10 @@ public static class ResoListingMapper
         var index = 0;
         foreach (var item in array.EnumerateArray().Where(i => i.ValueKind == JsonValueKind.Object))
         {
-            var url = HttpsOnly(ResoValues.Text(profile, item, "MediaURL", 500));
+            // ROAM's Media mixes photos with tours, documents and videos (probe 2026-12-10); keep only images.
+            var category = ResoValues.Text(profile, item, "MediaCategory", 60);
+            var isImage = category is null || category.Equals("Photo", StringComparison.OrdinalIgnoreCase) || category.Equals("Floor Plan", StringComparison.OrdinalIgnoreCase);
+            var url = isImage ? HttpsOnly(ResoValues.Text(profile, item, "MediaURL", 500)) : null;
             if (url is null) { index++; continue; }
             media.Add(new MediaRecord(ResoValues.Int(profile, item, "Order") ?? index, url, ResoValues.Text(profile, item, "ShortDescription", 300),
                 ResoValues.Int(profile, item, "ImageWidth"), ResoValues.Int(profile, item, "ImageHeight")));

@@ -21,8 +21,8 @@ public sealed record ResoVendorProfile
     /// <summary>Whether <c>Media</c> is expanded on <c>Property</c> (one request per page instead of one per listing).</summary>
     public bool ExpandsMedia { get; init; } = true;
     /// <summary>The <c>$expand</c> clause for media.</summary>
-    public string MediaExpand { get; init; } = "Media($select=MediaKey,MediaURL,Order,ShortDescription,ImageWidth,ImageHeight;$orderby=Order)";
-    public string OpenHouseSelect { get; init; } = "OpenHouseKey,ListingKey,OpenHouseDate,OpenHouseStartTime,OpenHouseEndTime,OpenHouseRemarks";
+    public string MediaExpand { get; init; } = "Media($select=MediaKey,MediaURL,MediaCategory,Order,ShortDescription,ImageWidth,ImageHeight)";
+    public string OpenHouseSelect { get; init; } = "OpenHouseKey,ListingKey,OpenHouseStartTime,OpenHouseEndTime,OpenHouseRemarks";
     /// <summary>The IANA zone open-house times are converted from when the feed delivers local times (confirm; LS 5.5).</summary>
     public string LocalTimeZoneId { get; init; } = "America/Chicago";
     /// <summary>Spark's IDX limit is 1,500 requests per five minutes; the provider stays well under it (LS 5.5).</summary>

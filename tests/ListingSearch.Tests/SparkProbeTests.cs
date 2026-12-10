@@ -116,12 +116,12 @@ public class SparkProbeTests : IDisposable
         var property = _handler.Requests[1].Query;
         Assert.Contains("$filter=ModificationTimestamp le 2026-12-09T15:00:00Z and (StandardStatus eq 'Active' or StandardStatus eq 'Pending')", property);
         Assert.DoesNotContain("ModificationTimestamp ge", property);   // first-load form: no lower bound
-        Assert.Contains("$expand=Media($select=MediaKey,MediaURL,Order,ShortDescription,ImageWidth,ImageHeight;$orderby=Order)", property);
+        Assert.Contains("$expand=Media($select=MediaKey,MediaURL,MediaCategory,Order,ShortDescription,ImageWidth,ImageHeight)", property);
         Assert.Contains("$top=200", property);
         Assert.DoesNotContain("&$orderby", property);   // none at the Property level; the one inside $expand is the media order
         Assert.Contains("$select=ListingKey&$top=1000", _handler.Requests[2].Query);
         Assert.Contains("$top=1000", _handler.Requests[2].Query);
-        Assert.Contains("$filter=OpenHouseDate ge 2026-12-09", _handler.Requests[3].Query);
+        Assert.Contains("$filter=OpenHouseStartTime ge 2026-12-09T00:00:00Z", _handler.Requests[3].Query);
     }
 
     [Fact]
@@ -232,7 +232,8 @@ public class ResoRequestTests
     public void The_select_list_is_the_listing_columns_plus_the_photo_fields_and_the_status_kept_in_details()
     {
         var listingColumns = typeof(ListingSearch.Web.Data.Listing).GetProperties().Select(p => p.Name).ToHashSet();
-        var local = new[] { "Id", "SourceId", "Source", "Details", "PhotoCount", "PrimaryPhotoUrl", "Removed", "FirstSeenUtc", "LastSeenUtc", "TypeBucket", "PriceReduced", "AddressSlug", "Media", "OpenHouses" };
+        var local = new[] { "Id", "SourceId", "Source", "Details", "PhotoCount", "PrimaryPhotoUrl", "Removed", "FirstSeenUtc", "LastSeenUtc", "TypeBucket", "PriceReduced", "AddressSlug", "Media", "OpenHouses",
+            "UnitNumber", "NewConstructionYN" };   // not in the ROAM (Spark) feed per the 2026-12-10 probe
         var expected = listingColumns.Except(local).Concat(["PhotosChangeTimestamp", "PhotosCount", "MlsStatus"]).Order().ToList();
         Assert.Equal(expected, ResoRequests.PropertyFields.Order().ToList());
     }
