@@ -1,3 +1,4 @@
+using ListingSearch.Web.Tenancy;
 using ListingSearch.Contract;
 using ListingSearch.Web.Data;
 using Microsoft.EntityFrameworkCore;
@@ -7,7 +8,7 @@ namespace ListingSearch.Web.Listings;
 /// <summary>What a results card shows. Withheld addresses are already removed here.</summary>
 public sealed record ListingCardModel(
     string ListingId, string Slug, decimal Price, string Status, string? Street, string? CityLine, bool AddressWithheld,
-    int? Beds, decimal? Baths, int? Sqft, decimal? LotAcres, string? PhotoUrl, AttributionModel Attribution, bool IsRental = false);
+    int? Beds, decimal? Baths, int? Sqft, decimal? LotAcres, string? PhotoUrl, AttributionModel Attribution, bool IsRental = false, string PriceText = "");
 
 /// <summary>SettingUp: no source has synced yet. Unavailable: every synced source is older than its maximum data age (LS 8). Ready: results may be shown.</summary>
 public enum SearchState { SettingUp, Unavailable, Ready }
@@ -27,7 +28,7 @@ public sealed record CityCount(string City, int Count);
 /// Search over the current tenant's sources (LS 6): one query, source filter then compliance filter then the visitor's filters, sort, page.
 /// Only the core filters of slice L3 are applied (q, city, zip, price, beds, baths, type, status); the other contract parameters are parsed but not yet used.
 /// </summary>
-public sealed class ListingSearchService(IDbContextFactory<SearchDbContext> factory, TenantSources sources)
+public sealed class ListingSearchService(IDbContextFactory<SearchDbContext> factory, TenantSources sources, TenantAccessor accessor)
 {
     /// <summary>Contract status words to the RESO <c>StandardStatus</c> values they select.</summary>
     private static readonly Dictionary<string, string> StatusNames = new()
@@ -42,7 +43,7 @@ public sealed class ListingSearchService(IDbContextFactory<SearchDbContext> fact
         if (await sources.IsUnavailableAsync(ct)) return SearchResult.Unavailable;
 
         await using var db = await factory.CreateDbContextAsync(ct);
-        var matches = Apply(Visible(db.Listings.AsNoTracking(), tenantSources, query), query);
+        var matches = Apply(Visible(db.Listings.AsNoTracking(), tenantSources, query), query, accessor.Current?.Tenant?.OfficeMlsIds ?? []);
 
         var total = await matches.CountAsync(ct);
         var cap = tenantSources.Count == 0 ? 0 : tenantSources.Min(s => s.MaxResults);
@@ -56,7 +57,7 @@ public sealed class ListingSearchService(IDbContextFactory<SearchDbContext> fact
             {
                 l.ListingId, l.AddressSlug, l.ListPrice, l.StandardStatus, l.StreetNumber, l.StreetName, l.UnitNumber, l.UnparsedAddress,
                 l.City, l.StateOrProvince, l.PostalCode, l.InternetAddressDisplayYN, l.BedroomsTotal, l.BathroomsTotalDecimal, l.LivingArea, l.LotSizeAcres, l.PrimaryPhotoUrl,
-                l.SourceId, l.ListOfficeName, l.ListAgentFullName, l.ListOfficePhone, l.ListAgentPreferredPhone, l.ListAgentEmail, l.TypeBucket
+                l.SourceId, l.ListOfficeName, l.ListAgentFullName, l.ListOfficePhone, l.ListAgentPreferredPhone, l.ListAgentEmail, l.TypeBucket, l.PropertyType, l.LeaseAmountFrequency
             })
             .ToListAsync(ct);
 
@@ -65,7 +66,7 @@ public sealed class ListingSearchService(IDbContextFactory<SearchDbContext> fact
             r.InternetAddressDisplayYN ? ListingText.Street(r.StreetNumber, r.StreetName, r.UnitNumber, r.UnparsedAddress) : null,
             ListingText.CityLine(r.City, r.StateOrProvince, r.PostalCode), !r.InternetAddressDisplayYN,
             r.BedroomsTotal, r.BathroomsTotalDecimal, r.LivingArea, r.LotSizeAcres, r.PrimaryPhotoUrl,
-            AttributionFor(tenantSources.FirstOrDefault(s => s.Id == r.SourceId), r.ListOfficeName, r.ListAgentFullName, r.ListOfficePhone, r.ListAgentPreferredPhone, r.ListAgentEmail), r.TypeBucket == "rental")).ToList();
+            AttributionFor(tenantSources.FirstOrDefault(s => s.Id == r.SourceId), r.ListOfficeName, r.ListAgentFullName, r.ListOfficePhone, r.ListAgentPreferredPhone, r.ListAgentEmail), r.TypeBucket == "rental", ListingText.DisplayPrice(r.ListPrice, r.TypeBucket == "rental", r.PropertyType, r.LeaseAmountFrequency))).ToList();
         return new SearchResult(SearchState.Ready, items, total, reachable, page, pages);
     }
 
@@ -93,7 +94,8 @@ public sealed class ListingSearchService(IDbContextFactory<SearchDbContext> fact
         var asked = query.Status.Where(StatusNames.ContainsKey).Select(s => StatusNames[s]).ToList();
         return ListingVisibility.Visible(listings, tenantSources, s => asked.Where(s.DisplayableStatuses.Contains));
     }
-    private static IQueryable<Listing> Apply(IQueryable<Listing> l, SearchQuery q)
+    /// <param name="officeIds">The tenant's own office IDs; <c>ours=1</c> keeps only their listings, and is ignored while none are recorded (L10-R).</param>
+    private static IQueryable<Listing> Apply(IQueryable<Listing> l, SearchQuery q, IReadOnlyList<string> officeIds)
     {
         if (!string.IsNullOrWhiteSpace(q.Q))
         {
@@ -103,6 +105,7 @@ public sealed class ListingSearchService(IDbContextFactory<SearchDbContext> fact
                 || x.SubdivisionName!.StartsWith(text)
                 || x.InternetAddressDisplayYN && ((x.StreetNumber + " " + x.StreetName).StartsWith(text) || x.UnparsedAddress!.StartsWith(text)));
         }
+        if (q.Ours && officeIds.Count > 0) { var ids = officeIds.ToList(); l = l.Where(x => ids.Contains(x.ListOfficeMlsId!)); }
         if (q.City.Count > 0) { var cities = q.City.ToList(); l = l.Where(x => cities.Contains(x.City!)); }
         if (q.Zip.Count > 0) { var zips = q.Zip.ToList(); l = l.Where(x => zips.Contains(x.PostalCode!)); }
         if (q.MinPrice is { } min) l = l.Where(x => x.ListPrice >= min);

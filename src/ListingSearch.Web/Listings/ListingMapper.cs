@@ -29,6 +29,7 @@ public static class ListingMapper
         l.VirtualTourURLUnbranded = r.VirtualTourURLUnbranded;
         l.InternetEntireListingDisplayYN = r.InternetEntireListingDisplayYN; l.InternetAddressDisplayYN = r.InternetAddressDisplayYN;
         l.TaxAnnualAmount = r.TaxAnnualAmount; l.AssociationFee = r.AssociationFee; l.AssociationFeeFrequency = r.AssociationFeeFrequency;
+        l.LeaseAmountFrequency = r.LeaseAmountFrequency;
         l.Details = r.Details;
         var ordered = r.Media.OrderBy(m => m.Order).ToList();
         l.PhotoCount = ordered.Count;

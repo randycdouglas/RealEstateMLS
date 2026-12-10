@@ -23,6 +23,8 @@ public sealed class Seeder(IDbContextFactory<SearchDbContext> factory, IConfigur
     public const string SampleComplianceSet = "sample-houma-compliance-1";
     public const string BeautifulDayContactSet = "beautifulday-contact-1";
     public const string RoamAreaSet = "roam-area-1";
+    /// <summary>Marks the one-time refetch that fills <c>Listing.LeaseAmountFrequency</c> for rows stored before L10-R.</summary>
+    public const string RoamRefetchSet = "roam-refetch-1";
     /// <summary>The listing area a new ROAM source starts with: the four parishes the brokerage serves (L10-A). The owner changes it in the BDR admin.</summary>
     public const string LocalParishes = "Assumption,Lafourche,St. Mary,Terrebonne";
 
@@ -92,6 +94,7 @@ public sealed class Seeder(IDbContextFactory<SearchDbContext> factory, IConfigur
         if (demo) await ApplyDemoBrandSetAsync(db, ct);
         await ApplySampleComplianceSetAsync(db, ct);
         await ApplyRoamAreaSetAsync(db, ct);
+        await ApplyRoamRefetchSetAsync(db, ct);
         await ApplyContactSetAsync(db, ct);
         await ApplySourcesSetAsync(db, BeautifulDaySourcesSet, BeautifulDayKey, ct);
         if (demo) await ApplySourcesSetAsync(db, DemoSourcesSet, DemoKey, ct);
@@ -186,6 +189,18 @@ public sealed class Seeder(IDbContextFactory<SearchDbContext> factory, IConfigur
         if (!await BeginSetAsync(db, RoamAreaSet, ct)) return;
         var source = await db.ListingSources.FirstOrDefaultAsync(s => s.Code == RoamSourceCode, ct);
         if (source is not null && string.IsNullOrWhiteSpace(source.CountyOrParishFilter)) source.CountyOrParishFilter = LocalParishes;
+        await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>
+    /// Once: clears the ROAM source's modification cursor so the next pass loads the whole set again and records the lease frequency of listings stored before L10-R
+    /// (the sync skips a record only when both its timestamp and its frequency are unchanged). The marker is recorded whether or not the source exists.
+    /// </summary>
+    private async Task ApplyRoamRefetchSetAsync(SearchDbContext db, CancellationToken ct)
+    {
+        if (!await BeginSetAsync(db, RoamRefetchSet, ct)) return;
+        var source = await db.ListingSources.FirstOrDefaultAsync(s => s.Code == RoamSourceCode, ct);
+        if (source is not null) source.ModificationCursorUtc = null;
         await db.SaveChangesAsync(ct);
     }
 

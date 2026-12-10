@@ -60,6 +60,13 @@ public static class Diagnostics
                     var last = s.LastSuccessfulSyncUtc is { } t ? t.ToString("yyyy-MM-dd HH:mm:ss'Z'") : "never";
                     sources.Add($"source {s.Code}: listings {count}, last success {last}, last error {(string.IsNullOrEmpty(s.LastError) ? "no" : "yes")}, enabled {(s.Enabled ? "yes" : "no")}, running {(s.Running ? "yes" : "no")}, area {AreaText(s.CountyOrParishFilter)}{(AreaFilter.Same(s.CountyOrParishFilter, s.SyncedCountyOrParishFilter) ? "" : " (change pending)")}");
                     if (!string.IsNullOrEmpty(s.LastError)) sources.Add($"source {s.Code} error: {s.LastError.ReplaceLineEndings(" ")}");
+                    var lease = await db.Listings.AsNoTracking().Where(l => l.SourceId == s.Id && !l.Removed && l.TypeBucket == "rental")
+                        .GroupBy(l => l.LeaseAmountFrequency).Select(g => new { Value = g.Key, Count = g.Count() }).ToListAsync(context.RequestAborted);
+                    if (lease.Count > 0)
+                        sources.Add($"source {s.Code} lease frequency: " + string.Join(", ", lease
+                            .Select(g => new { Text = string.IsNullOrWhiteSpace(g.Value) ? "(blank)" : g.Value.Trim().ReplaceLineEndings(" "), g.Count })
+                            .GroupBy(g => g.Text).Select(g => new { Text = g.Key, Count = g.Sum(x => x.Count) })
+                            .OrderByDescending(g => g.Count).ThenBy(g => g.Text, StringComparer.Ordinal).Take(8).Select(g => $"{g.Text} {g.Count}")));
                 }
             }
             catch (Exception)

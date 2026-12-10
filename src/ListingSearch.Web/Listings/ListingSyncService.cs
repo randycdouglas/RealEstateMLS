@@ -245,7 +245,7 @@ public sealed class ListingSyncService(IDbContextFactory<SearchDbContext> factor
         {
             if (existing.TryGetValue(record.ListingKey, out var listing))
             {
-                if (!listing.Removed && listing.ModificationTimestamp == record.ModificationTimestamp) continue;
+                if (!listing.Removed && listing.ModificationTimestamp == record.ModificationTimestamp && listing.LeaseAmountFrequency == record.LeaseAmountFrequency) continue;
                 ListingMapper.Apply(listing, record, now);
                 db.ListingMedia.RemoveRange(listing.Media);
                 listing.Media = MediaRows(record);

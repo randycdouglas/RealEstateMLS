@@ -454,3 +454,7 @@ A companion owner-facing guide (`docs/ATTACH_SEARCH_TO_WEBSITE.md`) is written i
 - Q5. Production map tile provider (needed by L9; OpenStreetMap's own tile servers are for development only).
 - Q6. Are consumer accounts and email alerts wanted for the first launch, or deferred? (They are the last slices either way.)
 - Q7. Tenant billing/subscriptions for other brokerages: out of scope here; Storefront's tenant billing design is the reference when wanted.
+
+### 5.5 addendum (L10-R): lease frequency
+
+`Sources:{code}:LeaseFrequencyField` names one extra field added to the `$select` list; its value is stored in `Listing.LeaseAmountFrequency` and decides how a rental's price reads (`ListingText.DisplayPrice`). The seeded `roam-refetch-1` set clears the ROAM cursor once so stored rows gain the value. See `L10R_OWN_RENTALS_DESIGN.md` section 2.6.

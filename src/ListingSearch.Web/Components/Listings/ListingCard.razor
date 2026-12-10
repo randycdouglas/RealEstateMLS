@@ -12,7 +12,7 @@
         }
     </div>
     <div class="listing-card__body">
-        <p class="listing-card__price">@ListingText.Price(Item.Price, Item.IsRental)</p>
+        <p class="listing-card__price">@Item.PriceText</p>
         <p class="listing-card__address">
             <a class="listing-card__link" href="@Urls.Listing(Item.ListingId, Item.Slug)">@(Item.AddressWithheld ? "Address withheld" : Item.Street ?? "Address not available")</a>
             @if (Item.CityLine is { } cityLine)

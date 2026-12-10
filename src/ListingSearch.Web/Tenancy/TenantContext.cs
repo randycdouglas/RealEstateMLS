@@ -12,7 +12,8 @@ public enum Resolution { Domain, Query, Default }
 public sealed record TenantInfo(
     int Id, string Key, string Name, TenantStatus Status, string ReturnHosts, string? ParentSiteUrl, string? ParentSiteName,
     string? Phone, string? Email, string? Street, string? City, string? State, string? Postal, string? LicenseText,
-    BrandInput Brand, string? FontPair, TenantLogo? Logo, bool HasSampleSource, string? ExtraDisclaimer = null);
+    BrandInput Brand, string? FontPair, TenantLogo? Logo, bool HasSampleSource, string? ExtraDisclaimer = null,
+    IReadOnlyList<string>? OfficeMlsIds = null);
 
 /// <summary>The tenant's logo as the layout needs it: the stored media name, its intrinsic size and its alt text.</summary>
 public sealed record TenantLogo(string FileName, int Width, int Height, string Alt);

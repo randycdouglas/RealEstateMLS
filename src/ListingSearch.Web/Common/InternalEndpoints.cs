@@ -9,7 +9,7 @@ namespace ListingSearch.Web.Common;
 
 /// <summary>
 /// Token-protected <c>/internal/*</c> endpoints (architecture section 3): header <c>X-Internal-Token</c> equal to <c>Internal:JobToken</c>, otherwise the ordinary 404.
-/// The listing-area endpoints (L10-A) also accept the dedicated <c>Internal:SettingsToken</c>, so the owner's admin can hold a key that cannot run jobs.
+/// The listing-area endpoints (L10-A) and the tenant office endpoints (L10-R) also accept the dedicated <c>Internal:SettingsToken</c>, so the owner's admin can hold a key that cannot run jobs.
 /// </summary>
 public static class InternalEndpoints
 {
@@ -71,6 +71,31 @@ public static class InternalEndpoints
             else log.LogWarning("Source {Code}: listing area set to {Count} parish(es)", code, count);
             return Results.Json(await AreaStatusAsync(factory, code, ctx.RequestAborted));
         }).DisableAntiforgery();
+
+        // The tenant's own office IDs (L10-R): which listings "ours=1" means. Same tokens as the listing-area endpoints.
+        app.MapGet("/internal/tenants/{key}/offices", async (HttpContext ctx, string key, string? name, IDbContextFactory<SearchDbContext> factory) =>
+        {
+            if (!HasValidToken(ctx, SettingsTokenKey, JobTokenKey)) return Results.NotFound();
+            ctx.Response.Headers.CacheControl = "no-store";
+            return await OfficeStatusAsync(factory, key, name, ctx.RequestAborted) is { } status ? Results.Json(status) : Results.NotFound();
+        });
+
+        app.MapPost("/internal/tenants/{key}/offices", async (HttpContext ctx, string key, IDbContextFactory<SearchDbContext> factory, ILoggerFactory logs) =>
+        {
+            if (!HasValidToken(ctx, SettingsTokenKey, JobTokenKey)) return Results.NotFound();
+            ctx.Response.Headers.CacheControl = "no-store";
+
+            await using (var probe = await factory.CreateUnscopedAsync(ctx.RequestAborted))
+                if (!await probe.Tenants.AnyAsync(t => t.Key == key, ctx.RequestAborted)) return Results.NotFound();
+
+            if (!TryReadStrings(await ReadBodyAsync(ctx.Request, ctx.RequestAborted), "officeIds", out var ids)) return Results.Json(new { error = "Send a list of office IDs." }, statusCode: 400);
+            if (!OfficeIds.TryNormalize(ids, out var stored, out var error)) return Results.Json(new { error }, statusCode: 400);
+
+            await using (var db = await factory.CreateUnscopedAsync(ctx.RequestAborted))
+                await db.Tenants.Where(t => t.Key == key).ExecuteUpdateAsync(s => s.SetProperty(x => x.OfficeMlsIds, stored), ctx.RequestAborted);
+            logs.CreateLogger("ListingSearch.Web.Common.InternalEndpoints").LogWarning("Tenant {Key}: office IDs set ({Count})", key, OfficeIds.Parse(stored).Count);
+            return Results.Json(await OfficeStatusAsync(factory, key, null, ctx.RequestAborted));
+        }).DisableAntiforgery();
     }
 
     /// <summary>The body, read up to 8 KB; null when it is longer.</summary>
@@ -88,14 +113,17 @@ public static class InternalEndpoints
         return read > MaxAreaBodyBytes ? null : Encoding.UTF8.GetString(buffer, 0, read);
     }
 
-    private static bool TryReadParishes(string? body, out List<string?> names)
+    private static bool TryReadParishes(string? body, out List<string?> names) => TryReadStrings(body, "parishes", out names);
+
+    /// <summary>A JSON object whose <paramref name="property"/> is an array of strings; false for anything else.</summary>
+    private static bool TryReadStrings(string? body, string property, out List<string?> names)
     {
         names = [];
         if (string.IsNullOrWhiteSpace(body)) return false;
         try
         {
             using var doc = JsonDocument.Parse(body);
-            if (doc.RootElement.ValueKind != JsonValueKind.Object || !doc.RootElement.TryGetProperty("parishes", out var list) || list.ValueKind != JsonValueKind.Array) return false;
+            if (doc.RootElement.ValueKind != JsonValueKind.Object || !doc.RootElement.TryGetProperty(property, out var list) || list.ValueKind != JsonValueKind.Array) return false;
             foreach (var item in list.EnumerateArray())
             {
                 if (item.ValueKind != JsonValueKind.String) return false;
@@ -130,5 +158,49 @@ public static class InternalEndpoints
             listings = live,
             byParish = parishes.Select(p => new { name = p, listings = counts.GetValueOrDefault(p) }).ToList()
         };
+    }
+
+    private sealed record OfficeRow(string Id, string? Name, int Listings, int Rentals);
+
+    /// <summary>
+    /// What the search site holds for a tenant's offices: one row per recorded ID (zeros included) and the offices whose name contains the tenant's name or a typed term.
+    /// Counts cover listings that are not removed, in enabled sources the tenant subscribes to. Null when the tenant is unknown.
+    /// </summary>
+    private static async Task<object?> OfficeStatusAsync(IDbContextFactory<SearchDbContext> factory, string key, string? name, CancellationToken ct)
+    {
+        await using var db = await factory.CreateUnscopedAsync(ct);
+        var tenant = await db.Tenants.AsNoTracking().Where(t => t.Key == key).Select(t => new { t.Id, t.Key, t.Name, t.OfficeMlsIds }).FirstOrDefaultAsync(ct);
+        if (tenant is null) return null;
+
+        var ids = OfficeIds.Parse(tenant.OfficeMlsIds);
+        var sourceIds = db.TenantSources.AsNoTracking().Where(ts => ts.TenantId == tenant.Id && ts.Source.Enabled).Select(ts => ts.SourceId);
+        var live = db.Listings.AsNoTracking().Where(l => !l.Removed && sourceIds.Contains(l.SourceId));
+
+        var configured = new List<OfficeRow>();
+        if (ids.Count > 0)
+        {
+            var rows = await live.Where(l => l.ListOfficeMlsId != null && ids.Contains(l.ListOfficeMlsId))
+                .GroupBy(l => new { l.ListOfficeMlsId, l.ListOfficeName })
+                .Select(g => new { Id = g.Key.ListOfficeMlsId!, Name = g.Key.ListOfficeName, Listings = g.Count(), Rentals = g.Count(l => l.TypeBucket == "rental") })
+                .ToListAsync(ct);
+            foreach (var id in ids)
+            {
+                var mine = rows.Where(r => string.Equals(r.Id, id, StringComparison.OrdinalIgnoreCase)).ToList();
+                var top = mine.Where(r => !string.IsNullOrWhiteSpace(r.Name)).OrderByDescending(r => r.Listings).ThenBy(r => r.Name, StringComparer.Ordinal).FirstOrDefault();
+                configured.Add(new OfficeRow(id, top?.Name, mine.Sum(r => r.Listings), mine.Sum(r => r.Rentals)));
+            }
+        }
+
+        var typed = new string((name ?? "").Where(c => !char.IsControl(c)).ToArray()).Trim();
+        var matchedOn = typed.Length is >= 3 and <= 80 ? typed : tenant.Name;
+        var matches = (await live.Where(l => l.ListOfficeMlsId != null && l.ListOfficeName != null && l.ListOfficeName.Contains(matchedOn))
+            .GroupBy(l => new { l.ListOfficeMlsId, l.ListOfficeName })
+            .Select(g => new { Id = g.Key.ListOfficeMlsId!, Name = g.Key.ListOfficeName, Listings = g.Count(), Rentals = g.Count(l => l.TypeBucket == "rental") })
+            .OrderByDescending(g => g.Listings).ThenBy(g => g.Id).ThenBy(g => g.Name)
+            .Take(20).ToListAsync(ct))
+            .Select(g => new OfficeRow(g.Id, g.Name, g.Listings, g.Rentals)).ToList();
+
+        object Shape(OfficeRow r) => new { id = r.Id, name = r.Name, listings = r.Listings, rentals = r.Rentals };
+        return new { tenant = tenant.Key, officeIds = ids, configured = configured.Select(Shape).ToList(), matchedOn, matches = matches.Select(Shape).ToList() };
     }
 }

@@ -100,6 +100,7 @@ public sealed record ListingRecord
     public decimal? TaxAnnualAmount { get; init; }
     public decimal? AssociationFee { get; init; }
     public string? AssociationFeeFrequency { get; init; }
+    public string? LeaseAmountFrequency { get; init; }
     public string? Details { get; init; }
     public IReadOnlyList<MediaRecord> Media { get; init; } = [];
 }

@@ -40,7 +40,7 @@ public class SeederTests : IDisposable
         var first = await Counts();
         await seeder.RunAsync();
         Assert.Equal(first, await Counts());
-        Assert.Equal((2, 1, 7), first);   // two tenants, one domain, seven seed sets (domains, two brand sets, the sample compliance set, the roam area set, two source sets)
+        Assert.Equal((2, 1, 8), first);   // two tenants, one domain, eight seed sets (domains, two brand sets, the sample compliance set, the roam area set, the roam refetch set, two source sets)
     }
 
     [Fact]
@@ -221,5 +221,30 @@ public class SeederTests : IDisposable
         await Seeder().RunAsync();
         await using var check = _db.CreateDbContext();
         Assert.Null((await check.ListingSources.SingleAsync(s => s.Code == "roam")).CountyOrParishFilter);
+    }
+
+    // ---- Lease frequency refetch (L10-R) ----
+
+    [Fact]
+    public async Task The_roam_refetch_clears_the_cursor_once_and_records_the_marker()
+    {
+        await Seeder().RunAsync();
+        await using (var db = _db.CreateDbContext())
+        {
+            // The state of a production database after the migration: the marker is not recorded and the source has synced.
+            await db.SeedSets.Where(s => s.Name == "roam-refetch-1").ExecuteDeleteAsync();
+            await db.ListingSources.Where(x => x.Code == "roam").ExecuteUpdateAsync(s => s.SetProperty(x => x.ModificationCursorUtc, new DateTime(2026, 12, 9, 0, 0, 0, DateTimeKind.Utc)));
+        }
+        await Seeder().RunAsync();
+        await using (var db = _db.CreateDbContext())
+        {
+            Assert.Null((await db.ListingSources.SingleAsync(s => s.Code == "roam")).ModificationCursorUtc);
+            Assert.True(await db.SeedSets.AnyAsync(s => s.Name == "roam-refetch-1"));
+            // A later pass sets the cursor again; the next start must not clear it.
+            await db.ListingSources.Where(x => x.Code == "roam").ExecuteUpdateAsync(s => s.SetProperty(x => x.ModificationCursorUtc, new DateTime(2026, 12, 10, 0, 0, 0, DateTimeKind.Utc)));
+        }
+        await Seeder().RunAsync();
+        await using var check = _db.CreateDbContext();
+        Assert.NotNull((await check.ListingSources.SingleAsync(s => s.Code == "roam")).ModificationCursorUtc);
     }
 }

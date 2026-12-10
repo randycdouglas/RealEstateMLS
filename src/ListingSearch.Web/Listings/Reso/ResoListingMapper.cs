@@ -17,7 +17,7 @@ public static class ResoListingMapper
         public IReadOnlyList<string> DroppedMediaHosts { get; init; } = [];
     }
 
-    public static Result MapListing(ResoVendorProfile profile, JsonElement p, IReadOnlySet<string>? mediaHosts = null)
+    public static Result MapListing(ResoVendorProfile profile, JsonElement p, IReadOnlySet<string>? mediaHosts = null, string? leaseFrequencyField = null)
     {
         string? T(string name, int max = int.MaxValue) => ResoValues.Text(profile, p, name, max);
 
@@ -64,6 +64,7 @@ public static class ResoListingMapper
             InternetAddressDisplayYN = Flag(profile, p, "InternetAddressDisplayYN"),
             TaxAnnualAmount = ResoValues.Decimal(profile, p, "TaxAnnualAmount"), AssociationFee = ResoValues.Decimal(profile, p, "AssociationFee"),
             AssociationFeeFrequency = T("AssociationFeeFrequency", 30),
+            LeaseAmountFrequency = leaseFrequencyField is null ? null : T(leaseFrequencyField, 40),
             Details = DetailsJson(profile, p),
             Media = MapMedia(profile, p, mediaHosts, dropped)
         };

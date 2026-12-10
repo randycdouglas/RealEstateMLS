@@ -9,8 +9,32 @@ public static class ListingText
 
     public static string Price(decimal price) => price.ToString("C0", Us);
 
-    /// <summary>A rental's price is a monthly rent: "$1,200/mo".</summary>
-    public static string Price(decimal price, bool rental) => rental ? Price(price) + "/mo" : Price(price);
+    /// <summary>A commercial lease priced below this with no stated frequency is read as a rate per square foot (L10-R 2.6).</summary>
+    public const decimal PerSqFtBelow = 100m;
+
+    /// <summary>
+    /// The price as visitors read it. A sale is the plain price. A rental follows what the feed says about how it is quoted (<paramref name="leaseFrequency"/>):
+    /// "$27,600/yr", "$23/sq ft/yr"; with no frequency a residential rental is "/mo" and a small commercial figure is read as a per-square-foot rate; a frequency
+    /// that is not recognized gets no suffix, so nothing is claimed that the feed did not say.
+    /// </summary>
+    public static string DisplayPrice(decimal price, bool rental, string? propertyType = null, string? leaseFrequency = null)
+    {
+        if (!rental) return Price(price);
+        var f = (leaseFrequency ?? "").Trim().ToLowerInvariant();
+        var period = f.Contains("year") || f.Contains("annual") || f.Contains("yr") ? "/yr"
+            : f.Contains("month") || f.Contains("/mo") ? "/mo"
+            : f.Contains("week") ? "/wk"
+            : f.Contains("day") || f.Contains("dai") || f.Contains("night") ? "/day"
+            : "";
+        var statedSqFt = f.Contains("sq") || f.Contains("sf") || f.Contains("foot");
+        var guessedSqFt = !statedSqFt && (propertyType ?? "").Contains("commercial", StringComparison.OrdinalIgnoreCase) && price < PerSqFtBelow;
+        var rate = price == decimal.Truncate(price) ? price.ToString("C0", Us) : price.ToString("C2", Us);
+        if (statedSqFt) return rate + "/sq ft" + period;
+        if (guessedSqFt) return rate + "/sq ft" + (period == "/yr" ? "/yr" : "");
+        if (period.Length > 0) return Price(price) + period;
+        return f.Length == 0 ? Price(price) + "/mo" : Price(price);
+    }
+
     public static string Number(int value) => value.ToString("N0", Us);
     public static string Acres(decimal value) => value.ToString("0.##", Us);
     public static string Baths(decimal value) => value.ToString("0.#", Us);

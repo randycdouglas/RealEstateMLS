@@ -39,7 +39,8 @@ public sealed class ResoWebApiProvider(
     {
         var feed = FeedFor(source);
         _requests[source.Code] = 0;   // a pass starts with this stream
-        var url = ResoRequests.ChangedListings(feed.Profile, feed.BaseUrl, ResoRequests.PropertyFields, modifiedFromUtc, modifiedToUtc, ListingFilter(feed, source), feed.PageSize);
+        IReadOnlyList<string> fields = feed.LeaseFrequencyField is { } leaseField ? [.. ResoRequests.PropertyFields, leaseField] : ResoRequests.PropertyFields;
+        var url = ResoRequests.ChangedListings(feed.Profile, feed.BaseUrl, fields, modifiedFromUtc, modifiedToUtc, ListingFilter(feed, source), feed.PageSize);
         var area = new HashSet<string>((source.CountiesOrParishes ?? []).Select(n => n.Trim()), StringComparer.OrdinalIgnoreCase);
         var droppedHosts = new SortedSet<string>(StringComparer.Ordinal);
         while (url is not null)
@@ -52,7 +53,7 @@ public sealed class ResoWebApiProvider(
             var outOfArea = 0;
             foreach (var property in Records(page.RootElement))
             {
-                var result = ResoListingMapper.MapListing(feed.Profile, property, feed.MediaHosts);
+                var result = ResoListingMapper.MapListing(feed.Profile, property, feed.MediaHosts, feed.LeaseFrequencyField);
                 if (result.Record is not { } record) { skipped++; continue; }
                 if (record.PropertyType is { } type && feed.ExcludedTypes.Contains(type)) { excluded++; continue; }
                 if (area.Count > 0 && (record.CountyOrParish is null || !area.Contains(record.CountyOrParish.Trim()))) { outOfArea++; continue; }
@@ -99,7 +100,7 @@ public sealed class ResoWebApiProvider(
     // ---- Configuration ----
 
     private sealed record Feed(ResoVendorProfile Profile, string BaseUrl, Uri BaseUri, string Token, int PageSize, int MaxRequestsPerDay,
-        HashSet<string> MediaHosts, HashSet<string> ExcludedTypes);
+        HashSet<string> MediaHosts, HashSet<string> ExcludedTypes, string? LeaseFrequencyField);
 
     /// <summary>Reads <c>Sources:{code}:*</c>. Every message names a key and never a value.</summary>
     private Feed FeedFor(ListingSourceInfo source)
@@ -118,11 +119,22 @@ public sealed class ResoWebApiProvider(
             throw new FeedConfigurationException($"Sources:{source.Code}:BaseUrl must be an https address on {profile.TrustedHostSuffix}.");
         var pageSize = int.TryParse(section["PageSize"], NumberStyles.None, CultureInfo.InvariantCulture, out var size) && size > 0 ? size : profile.ListingPageSize;
         var daily = int.TryParse(section["MaxRequestsPerDay"], NumberStyles.None, CultureInfo.InvariantCulture, out var cap) && cap > 0 ? cap : profile.DefaultMaxRequestsPerDay;
-        return new Feed(profile, baseUrl, baseUri, token, pageSize, daily, List(section, "MediaHosts"), List(section, "ExcludePropertyTypes"));
+        return new Feed(profile, baseUrl, baseUri, token, pageSize, daily, List(section, "MediaHosts"), List(section, "ExcludePropertyTypes"), LeaseField(section, source.Code));
     }
 
     private static HashSet<string> List(IConfigurationSection section, string key) =>
         new(section.GetSection(key).GetChildren().Select(c => (c.Value ?? "").Trim()).Where(v => v.Length > 0), StringComparer.OrdinalIgnoreCase);
+
+    /// <summary><c>Sources:{code}:LeaseFrequencyField</c>: the feed field that says how a rental's price is quoted (L10-R 2.6). Blank or absent switches it off. A name that is not a plain field name is refused.</summary>
+    private static string? LeaseField(IConfigurationSection section, string code)
+    {
+        var name = (section["LeaseFrequencyField"] ?? "").Trim();
+        if (name.Length == 0) return null;
+        if (name.Length > 120 || !name.All(c => char.IsAsciiLetterOrDigit(c) || c == '_')
+            || ResoRequests.ForbiddenFragments.Any(f => name.Contains(f, StringComparison.OrdinalIgnoreCase)))
+            throw new FeedConfigurationException($"Sources:{code}:LeaseFrequencyField is not a field name.");
+        return name;
+    }
 
     private static bool IsVendorHost(ResoVendorProfile profile, Uri uri) =>
         uri.Scheme == Uri.UriSchemeHttps && (uri.Host.Equals(profile.TrustedHostSuffix, StringComparison.OrdinalIgnoreCase) || uri.Host.EndsWith("." + profile.TrustedHostSuffix, StringComparison.OrdinalIgnoreCase));

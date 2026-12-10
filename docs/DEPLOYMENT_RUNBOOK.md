@@ -162,3 +162,10 @@ Launch needs all of: real listings (L17 live and the tenant switched from `sampl
 - Cloudflare ranges in `ForwardedHeaders:KnownNetworks`: copied 2026-12-08 (15 IPv4, 7 IPv6), via the brokerage repository's settings.
 - First `/internal/diag` reading: ….
 - Launch state: **not deployed**.
+
+## L10-R: own-office rentals and rent display
+
+1. Back up the database, run the schema script (migration `TenantOfficeAndLeaseFrequency`), then publish.
+2. The first start clears the ROAM cursor once (`roam-refetch-1`); the next pass reloads the area and records each rental's lease frequency. Check `/internal/diag` for the line `source roam lease frequency: ...`.
+3. If the feed answers HTTP 400 for the lease field, set `Sources:roam:LeaseFrequencyField` to blank in `appsettings.Local.json` and restart.
+4. The owner sets the office ID in the Beautiful Day Realty admin (S15). To roll back, save a blank ID with "All rentals in our area".

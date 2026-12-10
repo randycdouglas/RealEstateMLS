@@ -48,6 +48,7 @@ public class SearchDbContext(DbContextOptions<SearchDbContext> options) : DbCont
             e.Property(x => x.Postal).HasMaxLength(20);
             e.Property(x => x.LicenseText).HasMaxLength(1000);
             e.Property(x => x.ExtraDisclaimer).HasMaxLength(2000);
+            e.Property(x => x.OfficeMlsIds).HasMaxLength(400);
             e.Property(x => x.LogoAlt).HasMaxLength(200);
             e.Property(x => x.FontPair).HasMaxLength(32);
             e.Property(x => x.BrandBackground).HasMaxLength(7);
@@ -142,6 +143,7 @@ public class SearchDbContext(DbContextOptions<SearchDbContext> options) : DbCont
             e.Property(x => x.BuyerOfficeName).HasMaxLength(160);
             e.Property(x => x.VirtualTourURLUnbranded).HasMaxLength(500);
             e.Property(x => x.AssociationFeeFrequency).HasMaxLength(30);
+            e.Property(x => x.LeaseAmountFrequency).HasMaxLength(40);
             e.Property(x => x.PrimaryPhotoUrl).HasMaxLength(500);
             e.Property(x => x.TypeBucket).HasMaxLength(16).IsRequired();
             e.Property(x => x.AddressSlug).HasMaxLength(200).IsRequired();

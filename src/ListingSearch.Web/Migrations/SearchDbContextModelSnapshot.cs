@@ -108,6 +108,10 @@ namespace ListingSearch.Web.Migrations
                     b.Property<double?>("Latitude")
                         .HasColumnType("float");
 
+                    b.Property<string>("LeaseAmountFrequency")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
                     b.Property<string>("ListAgentEmail")
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
@@ -677,6 +681,10 @@ namespace ListingSearch.Web.Migrations
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("OfficeMlsIds")
+                        .HasMaxLength(400)
+                        .HasColumnType("nvarchar(400)");
 
                     b.Property<string>("ParentSiteName")
                         .HasMaxLength(200)

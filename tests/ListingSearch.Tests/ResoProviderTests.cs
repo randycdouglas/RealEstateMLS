@@ -101,6 +101,49 @@ public class ResoProviderTests
         Assert.All(_handler.Requests, r => Assert.Equal(("Bearer", ResoProviderTests.FakeToken, "application/json"), (r.AuthorizationScheme, r.AuthorizationParameter, r.Accept)));
     }
 
+    // ---- Lease frequency field (L10-R) ----
+
+    private const string LeaseField = "Lease_sp_Details_co_Lease_sp_Amount_sp_Frequency";
+
+    private string SelectOfFirstRequest() =>
+        _handler.Requests[0].Query.TrimStart('?').Split('&').Single(p => p.StartsWith("$select=", StringComparison.Ordinal))["$select=".Length..];
+
+    [Fact]
+    public async Task A_configured_lease_field_ends_the_select_list_and_a_blank_one_leaves_it_out()
+    {
+        await All(Provider(new() { ["Sources:roam:LeaseFrequencyField"] = LeaseField }).FetchChangedAsync(Source(), null, To, default));
+        Assert.Equal(ResoRequests.Select([.. ResoRequests.PropertyFields, LeaseField]), SelectOfFirstRequest());
+
+        _handler.Requests.Clear();
+        await All(Provider(new() { ["Sources:roam:LeaseFrequencyField"] = "  " }).FetchChangedAsync(Source(), null, To, default));
+        Assert.Equal(ResoRequests.Select(ResoRequests.PropertyFields), SelectOfFirstRequest());
+    }
+
+    [Theory]
+    [InlineData("Bad Field")]
+    [InlineData("Field,Other")]
+    [InlineData("A;B")]
+    [InlineData("ShowingInstructions")]
+    [InlineData("Custom_PrivateRemarks_x")]
+    public async Task A_lease_field_that_is_not_a_plain_field_name_is_refused_before_any_request(string name)
+    {
+        var ex = await Assert.ThrowsAsync<FeedConfigurationException>(() => All(Provider(new() { ["Sources:roam:LeaseFrequencyField"] = name }).FetchChangedAsync(Source(), null, To, default)));
+        Assert.Equal("Sources:roam:LeaseFrequencyField is not a field name.", ex.Message);
+        Assert.Empty(_handler.Requests);
+    }
+
+    [Fact]
+    public async Task The_lease_frequency_is_read_from_the_named_field_only()
+    {
+        var withField = await All(Provider(new() { ["Sources:roam:LeaseFrequencyField"] = LeaseField }).FetchChangedAsync(Source(), null, To, default));
+        Assert.Equal("Monthly", withField[0].Listings.Single(x => x.ListingId == "EX100001").LeaseAmountFrequency);
+        Assert.Equal("Annually", withField[0].Listings.Single(x => x.ListingId == "EX100002").LeaseAmountFrequency);
+        Assert.DoesNotContain("Monthly", withField[0].Listings.Single(x => x.ListingId == "EX100001").Details);   // never leaks into the details bag
+
+        var without = await All(Provider().FetchChangedAsync(Source(), null, To, default));
+        Assert.All(without.SelectMany(b => b.Listings), l => Assert.Null(l.LeaseAmountFrequency));
+    }
+
     // ---- Mapping ----
 
     [Fact]

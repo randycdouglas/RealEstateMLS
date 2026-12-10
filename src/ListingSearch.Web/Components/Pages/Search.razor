@@ -8,7 +8,7 @@
 
 @if (Accessor.Current?.Tenant is { } tenant)
 {
-    <PageTitle>Homes for sale · @tenant.Name</PageTitle>
+    <PageTitle>@(IsRentals ? "Rentals" : "Homes for sale") · @tenant.Name</PageTitle>
     <HeadContent>
         <link rel="canonical" href="@Urls.CanonicalSearch(_effective)" />
         @if (_result is { Page: > 1 } previous)
@@ -21,7 +21,7 @@
         }
     </HeadContent>
     <div class="container">
-        <h1>Homes for sale</h1>
+        <h1>@(IsRentals ? "Rentals" : "Homes for sale")</h1>
         @if (_result is { State: SearchState.Unavailable })
         {
             <DataUnavailableNotice />
@@ -44,8 +44,16 @@
             @if (_result.Items.Count == 0)
             {
                 <div class="empty-results">
-                    <h2>No homes match your search</h2>
-                    <p>Try fewer filters or a wider price range.</p>
+                    @if (_effective.Ours)
+                    {
+                        <h2>@tenant.Name has no @(IsRentals ? "rentals listed" : "listings that match") right now</h2>
+                        <p><a class="button" href="@Urls.Search(_effective with { Ours = false, Page = 1 })">@(IsRentals ? "See all rentals in the area" : "See all listings")</a></p>
+                    }
+                    else
+                    {
+                        <h2>@(IsRentals ? "No rentals match your search" : "No homes match your search")</h2>
+                        <p>Try fewer filters or a wider price range.</p>
+                    }
                     @if (_effective.HasFilters)
                     {
                         <p><a class="button" href="@Urls.Search(new SearchQuery { Sort = _effective.Sort, View = _effective.View })">Clear filters</a></p>
@@ -96,8 +104,10 @@ else
 
     protected override async Task OnInitializedAsync()
     {
-        if (Accessor.Current?.Tenant is null) return;
+        if (Accessor.Current?.Tenant is not { } current) return;
         var parsed = SearchQuery.Parse(HttpContext?.Request.QueryString.Value);
+        // ours=1 means nothing until the tenant has recorded an office ID: leave it out so no chip, hidden field or canonical link carries it (L10-R).
+        if (parsed.Ours && current.OfficeMlsIds is not { Count: > 0 }) parsed = parsed with { Ours = false };
         // An exact MLS number typed in the search box goes straight to that listing.
         if (await Details.FindByMlsNumberAsync(parsed.Q) is { } hit)
         {
@@ -110,10 +120,12 @@ else
         if (_result.State == SearchState.Ready) _cities = await SearchService.CitiesAsync();
     }
 
-    private static string CountText(SearchResult result) => result.Total switch
+    private bool IsRentals => _effective.Type.Count == 1 && _effective.Type[0] == "rental";
+
+    private string CountText(SearchResult result) => result.Total switch
     {
-        0 => "No homes",
-        1 => "1 home",
-        _ => ListingText.Number(result.Total) + " homes"
+        0 => IsRentals ? "No rentals" : "No homes",
+        1 => IsRentals ? "1 rental" : "1 home",
+        _ => ListingText.Number(result.Total) + (IsRentals ? " rentals" : " homes")
     };
 }

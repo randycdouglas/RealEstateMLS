@@ -233,7 +233,8 @@ public class ResoRequestTests
     {
         var listingColumns = typeof(ListingSearch.Web.Data.Listing).GetProperties().Select(p => p.Name).ToHashSet();
         var local = new[] { "Id", "SourceId", "Source", "Details", "PhotoCount", "PrimaryPhotoUrl", "Removed", "FirstSeenUtc", "LastSeenUtc", "TypeBucket", "PriceReduced", "AddressSlug", "Media", "OpenHouses",
-            "UnitNumber", "NewConstructionYN" };   // not in the ROAM (Spark) feed per the 2026-12-10 probe
+            "UnitNumber", "NewConstructionYN",
+            "LeaseAmountFrequency" };   // not in the ROAM (Spark) feed per the 2026-12-10 probe; LeaseAmountFrequency is added by Sources:{code}:LeaseFrequencyField
         var expected = listingColumns.Except(local).Concat(["PhotosChangeTimestamp", "PhotosCount", "MlsStatus"]).Order().ToList();
         Assert.Equal(expected, ResoRequests.PropertyFields.Order().ToList());
     }

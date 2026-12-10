@@ -215,6 +215,46 @@ public class ResoSyncTests : IDisposable
         Assert.Equal(1, result.Inserted);
         Assert.Contains("3 listing(s) outside the chosen parishes were left out.", result.Error);
     }
+
+    // ---- Lease frequency (L10-R) ----
+
+    private static ListingRecord Record(string key, string? frequency) => new()
+    {
+        ListingKey = key, ListingId = key, StandardStatus = "Active", ListPrice = 1000, PropertyType = "Residential Lease", LeaseAmountFrequency = frequency,
+        ModificationTimestamp = new DateTime(2026, 12, 8, 12, 0, 0, DateTimeKind.Utc)
+    };
+
+    private sealed class FixedProvider(IReadOnlyList<ListingRecord> records) : IListingProvider
+    {
+        public ListingProviderKind Kind => ListingProviderKind.ResoWebApi;
+        public async IAsyncEnumerable<ListingBatch> FetchChangedAsync(ListingSourceInfo source, DateTime? from, DateTime to, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+        { await Task.CompletedTask; yield return new ListingBatch(records, 0); }
+        public async IAsyncEnumerable<string> FetchCurrentKeysAsync(ListingSourceInfo source, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+        { await Task.CompletedTask; foreach (var r in records) yield return r.ListingKey; }
+        public async IAsyncEnumerable<OpenHouseRecord> FetchUpcomingOpenHousesAsync(ListingSourceInfo source, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+        { await Task.CompletedTask; yield break; }
+    }
+
+    [Fact]
+    public async Task An_unchanged_timestamp_with_a_new_lease_frequency_is_updated_and_nothing_changed_is_skipped()
+    {
+        var id = await AddRoamAsync();
+        async Task<SyncResult> Pass(string? frequency)
+        {
+            await using (var db = _db.CreateDbContext()) await db.ListingSources.Where(s => s.Id == id).ExecuteUpdateAsync(s => s.SetProperty(x => x.ModificationCursorUtc, (DateTime?)null));
+            return await new ListingSyncService(_db, [new FixedProvider([Record("LEASE-1", frequency)])], _time, _syncLog).SyncSourceAsync(id);
+        }
+
+        var first = await Pass(null);
+        Assert.Equal((1, 0), (first.Inserted, first.Updated));
+        var same = await Pass(null);
+        Assert.Equal((0, 0), (same.Inserted, same.Updated));
+        var changed = await Pass("Annually");
+        Assert.Equal((0, 1), (changed.Inserted, changed.Updated));
+        await using (var db = _db.CreateDbContext()) Assert.Equal("Annually", (await db.Listings.SingleAsync(l => l.ListingKey == "LEASE-1")).LeaseAmountFrequency);
+        var again = await Pass("Annually");
+        Assert.Equal((0, 0), (again.Inserted, again.Updated));
+    }
 }
 
 /// <summary>The full application with the feed faked at the HTTP layer: switching the tenant to the ROAM source needs only data and configuration.</summary>

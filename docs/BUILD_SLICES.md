@@ -459,3 +459,11 @@ Design: `L10A_LISTING_AREA_DESIGN.md` (search service half, section 2; the BDR a
 **Scope.** `ListingSource.CountyOrParishFilter` and `SyncedCountyOrParishFilter` (migration `SourceAreaFilter`); `AreaFilter`; a `CountyOrParish eq` clause joined to the status filter in changed-listing and key requests (`ResoVendorProfile.FiltersByCounty`); an ingest guard that drops records outside the area; a changed area makes the next pass a full load of the new area, deletes stored listings outside it and forces a reconcile; `GET/POST /internal/sources/{code}/area` behind `Internal:SettingsToken` (or the job token); seeded default of four parishes (`roam-area-1`); diagnostics `area` text; startup warning; `make-server-settings.ps1` adds the settings key and writes `bdr-search-settings.json`.
 
 **Acceptance.** `AreaFilterTests`, the new `ResoProviderTests`, `ResoSyncTests`, `SyncTests`, `InternalEndpointTests`, `SeederTests`, `DiagnosticsTests` and `GuardTests` cases pass offline; 0 build warnings.
+
+## L10-R. Own-office rentals and rent display (search service half)
+
+Design: `L10R_OWN_RENTALS_DESIGN.md` (section 2). Builds on L10-A; the BDR half is S15.
+
+**Scope.** Migration `TenantOfficeAndLeaseFrequency` (`Tenant.OfficeMlsIds`, `Listing.LeaseAmountFrequency`); `OfficeIds`; `ours=1` filters on the tenant's recorded office IDs and is ignored while none are recorded; rentals wording on the search page; `GET/POST /internal/tenants/{key}/offices` (settings or job token); `Sources:{code}:LeaseFrequencyField` read by the Spark provider; `ListingText.DisplayPrice`; the sync updates a record whose lease frequency changed; seed set `roam-refetch-1`; a lease-frequency diagnostics line.
+
+**Acceptance.** `OfficeIdsTests`, `OursTests`, `ListingTextTests`, `RentDisplayTests`, `OfficeEndpointTests` and the new `ResoProviderTests`, `ResoSyncTests`, `SeederTests`, `DiagnosticsTests` cases pass offline; 0 build warnings.

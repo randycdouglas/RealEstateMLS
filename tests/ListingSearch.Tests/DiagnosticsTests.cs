@@ -1,3 +1,5 @@
+using ListingSearch.Web.Data;
+using Microsoft.EntityFrameworkCore;
 using System.Net;
 
 namespace ListingSearch.Tests;
@@ -97,5 +99,25 @@ public sealed class DiagnosticsTests : IAsyncLifetime
         Assert.Contains("host kind: unknown", await _factory.DiagAsync(_factory.ClientFor("nowhere.example.com")));
         var platform = await _factory.DiagAsync(_factory.ClientFor("site116128.siteasp.net"));
         Assert.Contains("tenant: none", platform);
+    }
+
+    [Fact]
+    public async Task A_source_with_rentals_lists_how_their_lease_frequency_is_recorded()
+    {
+        await _factory.WithDbAsync(async db =>
+        {
+            var roam = await db.ListingSources.SingleAsync(s => s.Code == "roam");
+            Listing Rent(string id, string? frequency, bool removed = false) => new()
+            {
+                SourceId = roam.Id, ListingKey = "K-" + id, ListingId = id, StandardStatus = "Active", ListPrice = 1000, TypeBucket = "rental", LeaseAmountFrequency = frequency,
+                ModificationTimestamp = DateTime.UtcNow, AddressSlug = "", Removed = removed, FirstSeenUtc = DateTime.UtcNow, LastSeenUtc = DateTime.UtcNow
+            };
+            db.Listings.AddRange(Rent("D1", "Monthly"), Rent("D2", "Monthly"), Rent("D3", null), Rent("D4", "Annually"), Rent("D5", "Weekly", removed: true));
+            await db.SaveChangesAsync();
+            return 0;
+        });
+        var text = await _factory.DiagAsync(_factory.ClientFor());
+        Assert.Contains("source roam lease frequency: Monthly 2, (blank) 1, Annually 1\n", text);
+        Assert.DoesNotContain("Weekly", text);
     }
 }

@@ -133,6 +133,8 @@ public class Listing
     public decimal? TaxAnnualAmount { get; set; }
     public decimal? AssociationFee { get; set; }
     public string? AssociationFeeFrequency { get; set; }
+    /// <summary>How the feed says a rental's price is quoted ("Monthly", "Annually", "Per Sq Ft/Yr"); read from the field named by <c>Sources:{code}:LeaseFrequencyField</c> (L10-R).</summary>
+    public string? LeaseAmountFrequency { get; set; }
     /// <summary>JSON bag for display-only fields (heating, cooling, flooring, roof, schools, flood zone, features).</summary>
     public string? Details { get; set; }
     public int PhotoCount { get; set; }
