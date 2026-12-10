@@ -23,7 +23,7 @@ public static class TenantThemes
         ["beautifulday"] =
         [
             new TenantTheme("signature",
-                new BrandInput(Background: "#FAF7EF", Text: "#292D2B", Primary: "#203E36", Header: "#FAF7EF", Footer: "#172F29", SurfaceAlt: "#FFFFFF", Heading: null, Muted: null, Border: "#767064"),
+                new BrandInput(Background: "#FFFFFF", Text: "#292D2B", Primary: "#203E36", Header: "#FAF7EF", Footer: "#172F29", SurfaceAlt: "#FFFFFF", Heading: null, Muted: null, Border: "#767064"),
                 "playfair-dm-sans",
                 new ThemeShape(C("#DDD6C8"), C("#E1C48D"), "0", 400, "-.03em", "1.3"),
                 new PresetLogo("/brand/beautifulday/signature/logo-light-440.webp", 440, 221),

@@ -120,7 +120,7 @@ public sealed class AppearanceEndpointTests : IClassFixture<SearchFactory>, IAsy
         var css = await ThemeCss();
         foreach (var line in new[]
         {
-            "--bg: #FAF7EF;", "--text: #292D2B;", "--primary: #203E36;", "--header-bg: #FAF7EF;", "--footer-bg: #172F29;", "--surface-alt: #FFFFFF;", "--border: #767064;",
+            "--bg: #FFFFFF;", "--text: #292D2B;", "--primary: #203E36;", "--header-bg: #FAF7EF;", "--footer-bg: #172F29;", "--surface-alt: #FFFFFF;", "--border: #767064;",
             "--font-heading: 'Playfair Display', Georgia, 'Times New Roman', serif;", "--font-body: 'DM Sans', Arial, sans-serif;",
             "--rule: #DDD6C8;", "--footer-accent: #E1C48D;", "--radius-sm: 0;", "--radius-md: 0;", "--heading-weight: 400;", "--heading-tracking: -.03em;", "--logo-scale: 1.3;",
             "--footer-logo-offset: 0;", "url('/fonts/playfair-display.woff2')"
@@ -152,7 +152,7 @@ public sealed class AppearanceEndpointTests : IClassFixture<SearchFactory>, IAsy
         Assert.Equal("/favicon.ico", back.QuerySelector("link[rel=icon]")!.GetAttribute("href"));
     }
 
-    private static string ThemeVersion(string css) => ListingSearch.Web.Common.ThemeCss.Build(new("#FAF7EF", "#292D2B", "#203E36", "#FAF7EF", "#172F29", "#FFFFFF", null, null, "#767064"), "playfair-dm-sans", null, null,
+    private static string ThemeVersion(string css) => ListingSearch.Web.Common.ThemeCss.Build(new("#FFFFFF", "#292D2B", "#203E36", "#FAF7EF", "#172F29", "#FFFFFF", null, null, "#767064"), "playfair-dm-sans", null, null,
         ListingSearch.Web.Common.TenantThemes.Find("beautifulday", "signature")!.Shape).Version;
 
     [Fact]

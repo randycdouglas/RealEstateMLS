@@ -43,7 +43,7 @@ public class TenantThemeTests
     public void The_values_are_pinned_to_the_design_stylesheet()
     {
         var css = File.ReadAllText(Path.Combine(RepoRoot.Path, "docs", "BDR-Signature", "signature.css")).ToLowerInvariant();
-        foreach (var colour in new[] { Signature.Brand.Primary!, Signature.Brand.Background!, Signature.Brand.Text!, Signature.Brand.Footer!, Signature.Shape.Rule.Hex, Signature.Shape.FooterAccent.Hex })
+        foreach (var colour in new[] { Signature.Brand.Primary!, Signature.Brand.Header!, Signature.Brand.Text!, Signature.Brand.Footer!, Signature.Shape.Rule.Hex, Signature.Shape.FooterAccent.Hex })
             Assert.Contains(colour.ToLowerInvariant(), css);
         Assert.Contains("'playfair display'", css);
         Assert.Contains("'dm sans'", css);
